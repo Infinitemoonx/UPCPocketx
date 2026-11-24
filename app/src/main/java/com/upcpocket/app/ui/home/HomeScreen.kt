@@ -32,17 +32,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.upcpocket.app.data.prefs.HomeAnniversarySettings
 import com.upcpocket.app.designsystem.UiStyle
 import com.upcpocket.app.plugin.ui.PluginEntry
 import com.upcpocket.app.plugin.ui.PluginRouteId
 import com.upcpocket.app.plugin.ui.PluginSection
 import com.upcpocket.app.plugin.ui.LocalDockClearance
+import com.upcpocket.app.plugin.ui.LocalPluginPageActive
 import com.upcpocket.app.plugin.ui.PluginSectionHost
 import com.upcpocket.app.data.prefs.HomeModuleId
 import com.upcpocket.app.data.prefs.UiPrefs
@@ -131,15 +137,17 @@ fun HomeScreen(
     moduleOrder: List<HomeModuleId> = HomeModuleId.DEFAULT_ORDER,
     reorderEnabled: Boolean = false,
     onModuleOrderChange: (List<HomeModuleId>) -> Unit = {},
+    personalAgendaHome: (@Composable () -> Unit)? = null,
+    homeAnniversary: HomeAnniversarySettings = HomeAnniversarySettings(),
 ) {
     val context = LocalContext.current
-    var today by remember { mutableStateOf(LocalDate.now(CAMPUS_ZONE)) }
-    CampusDateEffect { nextDate ->
-        if (today != nextDate) today = nextDate
-    }
+    val today = rememberCampusDate()
     val dockClearance = LocalDockClearance.current
     val scrollState = rememberScrollState()
     val dateLabel = remember(today) { today.format(HOME_DATE_FORMATTER) }
+    val anniversaryLine = remember(homeAnniversary, today) {
+        homeAnniversaryLine(homeAnniversary, today)
+    }
     val pinnedEntries = remember(serviceEntries, pinnedServiceIds) {
         pinnedPluginEntries(serviceEntries, pinnedServiceIds)
     }
@@ -200,20 +208,21 @@ fun HomeScreen(
             }
         }
     }
-    val actionRows = remember(actions) { actions.chunked(2) }
     val normalizedOrder = remember(moduleOrder) {
         normalizeModuleOrder(moduleOrder, HomeModuleId.DEFAULT_ORDER)
     }
     val visibleModules = remember(
         normalizedOrder,
         timetableSections.isNotEmpty(),
+        personalAgendaHome != null,
         todoSections.isNotEmpty(),
         actions.isNotEmpty(),
         cardSections.isNotEmpty(),
     ) {
         normalizedOrder.filter { module ->
             when (module) {
-                HomeModuleId.TIMETABLE -> timetableSections.isNotEmpty()
+                HomeModuleId.TIMETABLE ->
+                    timetableSections.isNotEmpty() || personalAgendaHome != null
                 HomeModuleId.TODO -> todoSections.isNotEmpty()
                 HomeModuleId.SERVICES -> actions.isNotEmpty()
                 HomeModuleId.CARD -> cardSections.isNotEmpty()
@@ -251,6 +260,7 @@ fun HomeScreen(
             Header(
                 eyebrow = "UPC POCKET",
                 date = dateLabel,
+                anniversary = anniversaryLine,
                 onOpenSettings = onOpenSettings,
             )
 
@@ -270,10 +280,16 @@ fun HomeScreen(
                     when (module) {
                         HomeModuleId.TIMETABLE -> {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                timetableSections.forEach { section ->
-                                    androidx.compose.runtime.key(section.entryId) {
-                                        section.content(sectionHost)
+                                if (timetableSections.isNotEmpty()) {
+                                    timetableSections.forEach { section ->
+                                        androidx.compose.runtime.key(section.entryId) {
+                                            section.content(sectionHost)
+                                        }
                                     }
+                                } else {
+                                    // 课表插件缺失但待办提供个人日历时，首页仍保留
+                                    // 稳定的课表模块位置，只展示本机「今日安排」。
+                                    personalAgendaHome?.invoke()
                                 }
                             }
                         }
@@ -295,7 +311,7 @@ fun HomeScreen(
                                     modifier = Modifier.padding(bottom = 2.dp),
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    actionRows.forEach { row ->
+                                    actions.chunked(2).forEach { row ->
                                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                             row.forEach { action ->
                                                 ServiceTile(
@@ -317,12 +333,11 @@ fun HomeScreen(
                                     title = "校园卡",
                                     modifier = Modifier.padding(bottom = 8.dp),
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    cardSections.forEach { section ->
-                                        androidx.compose.runtime.key(section.entryId) {
-                                            section.content(sectionHost)
-                                        }
+                                cardSections.forEach { section ->
+                                    androidx.compose.runtime.key(section.entryId) {
+                                        section.content(sectionHost)
                                     }
+                                    Spacer(Modifier.height(4.dp))
                                 }
                             }
                         }
@@ -334,20 +349,10 @@ fun HomeScreen(
 }
 
 @Composable
-<<<<<<< Updated upstream
 private fun rememberCampusDate(): LocalDate {
-    var today by remember { mutableStateOf(LocalDate.now(CAMPUS_ZONE)) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            val now = ZonedDateTime.now(CAMPUS_ZONE)
-            val nextDate = now.toLocalDate().plusDays(1).atStartOfDay(CAMPUS_ZONE)
-            delay(Duration.between(now, nextDate).toMillis().coerceAtLeast(1L))
-            today = LocalDate.now(CAMPUS_ZONE)
-=======
-private fun CampusDateEffect(onDateChanged: (LocalDate) -> Unit) {
-    // 独立隔离 LocalPluginPageActive 读取，避免切 Tab 翻转 active 时触发整页 HomeScreen 重组。
     val pageActive = LocalPluginPageActive.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var today by remember { mutableStateOf(LocalDate.now(CAMPUS_ZONE)) }
 
     // 只在首页可见且应用处于前台时计时。回到首页或回前台会重启循环，
     // 用同一个 now 写入日期并计算下一个上海午夜，避免沿用调整系统时间前的旧延时。
@@ -356,19 +361,20 @@ private fun CampusDateEffect(onDateChanged: (LocalDate) -> Unit) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
                 val now = ZonedDateTime.now(CAMPUS_ZONE)
-                onDateChanged(now.toLocalDate())
+                today = now.toLocalDate()
                 val nextDate = now.toLocalDate().plusDays(1).atStartOfDay(CAMPUS_ZONE)
                 delay(Duration.between(now, nextDate).toMillis().coerceAtLeast(1L))
             }
->>>>>>> Stashed changes
         }
     }
+    return today
 }
 
 @Composable
 private fun Header(
     eyebrow: String,
     date: String,
+    anniversary: HomeAnniversaryLine?,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -395,6 +401,33 @@ private fun Header(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            anniversary?.let { line ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_anniversary"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = line.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(Modifier.size(8.dp))
+                    // 先测量计时值，剩余宽度留给标题省略，避免长标题挤掉天数。
+                    Text(
+                        text = line.countText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
         androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
         CampusIconButton(
@@ -419,7 +452,6 @@ private fun ServiceTile(
     GlassCard(
         modifier = modifier.heightIn(min = 56.dp),
         onClick = action.onClick,
-        optical = false,
     ) {
         Row(
             modifier = Modifier

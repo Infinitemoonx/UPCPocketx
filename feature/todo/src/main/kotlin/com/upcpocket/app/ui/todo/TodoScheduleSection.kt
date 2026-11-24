@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +54,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.upcpocket.app.todo.PersonalSchedule
+import com.upcpocket.app.todo.PersonalScheduleStore
 import com.upcpocket.app.todo.TodoStore
+import com.upcpocket.app.todo.data.PersonalScheduleTime
+import com.upcpocket.app.todo.data.TodoDeletedTask
 import com.upcpocket.app.todo.data.TodoFormat
+import com.upcpocket.app.todo.data.TodoOrderingSnapshot
+import com.upcpocket.app.todo.data.TodoSnapshot
+import com.upcpocket.app.todo.data.TodoSortMode
 import com.upcpocket.app.todo.data.TodoTask
 import com.upcpocket.app.ui.components.CampusTextButton
 import com.upcpocket.app.ui.components.GlassCard
@@ -75,16 +83,22 @@ private val WEEKDAY_LABELS = listOf("日", "一", "二", "三", "四", "五", "�
 /**
  * 课表页顶部的本机日程待办。
  *
- * 只读本机 [TodoStore]；不申请权限、不触发学校登录或课表查询。日期条固定周日至
- * 周六，默认跟随设备本地“今天”，显式选日后保持，直到用户点“回到今天”。
+ * 只读本机 [TodoStore] 与可选的 [PersonalScheduleStore]；不申请权限、不触发学校
+ * 登录或课表查询。日期条固定周日至周六，默认跟随设备本地“今天”，显式选日后保持，
+ * 直到用户点“回到今天”。日程按设备本地日期的半开窗口读取，列表用设备本地时刻
+ * 显示所选日期内的片段；未接入日程存储时保持原有待办入口与行为。
+ *
+ * [zone] 为 null 时随前台恢复和分钟刷新重新读取设备时区；测试可显式注入固定时区
+ * 与 [clock]，避免依赖运行环境。
  */
 @Composable
 fun TodoScheduleSection(
     store: TodoStore,
     onOpenAll: () -> Unit,
     modifier: Modifier = Modifier,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId? = null,
     clock: () -> Long = System::currentTimeMillis,
+    personalScheduleStore: PersonalScheduleStore? = null,
 ) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -96,11 +110,11 @@ fun TodoScheduleSection(
         lifecycleOwner,
     ) {
         value = TodoScheduleLoad.Loading
-        // 页面停止时取消收集，恢复后继续接收最新快照；加载/失败/有效空列表
-        // 的区分保持不变。
+        // 任务与排序来自同一份真实快照；页面停止时取消收集，恢复后继续接收最新值。
+        // 加载/失败/有效空列表的区分保持不变。
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             try {
-                store.tasks.collect { value = TodoScheduleLoad.Ready(it) }
+                store.snapshot.collect { value = TodoScheduleLoad.Ready(it) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -108,33 +122,45 @@ fun TodoScheduleSection(
             }
         }
     }
-    val tasks = (loadState as? TodoScheduleLoad.Ready)?.tasks.orEmpty()
+    val loadedSnapshot = (loadState as? TodoScheduleLoad.Ready)?.snapshot
+    val ordering = loadedSnapshot?.ordering
+    val tasks = loadedSnapshot?.tasks.orEmpty()
 
     var now by remember { mutableLongStateOf(clock()) }
+    var effectiveZone by remember { mutableStateOf(zone ?: ZoneId.systemDefault()) }
     var selectedEpochDay by rememberSaveable { mutableLongStateOf(NO_SELECTED_DAY) }
     var adding by rememberSaveable { mutableStateOf(false) }
     var editorTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var agendaRequest by rememberSaveable { mutableStateOf<AgendaEditorRequest?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var completionOverrides by remember {
         mutableStateOf(emptyMap<String, TodoCompletionOverride>())
     }
-    var pendingUndo by remember { mutableStateOf<PendingScheduleUndo?>(null) }
+    // 每行独立提交；写入期间同一任务不会再次提交，用任务 ID 集合即可锁定。
+    var inFlightSubmissions by remember { mutableStateOf(emptySet<String>()) }
+    var pendingDeletion by remember { mutableStateOf<TodoDeletedTask?>(null) }
     var undoMessage by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(60_000)
+    // 前台恢复立即刷新日期与设备时区；停留在前台时每分钟推进日期并复核时区。
+    LaunchedEffect(lifecycleOwner, zone) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            effectiveZone = zone ?: ZoneId.systemDefault()
             now = clock()
+            while (true) {
+                delay(60_000)
+                now = clock()
+                if (zone == null) effectiveZone = ZoneId.systemDefault()
+            }
         }
     }
     LaunchedEffect(tasks, completionOverrides) {
         val reconciled = reconcileTodoCompletionOverrides(tasks, completionOverrides)
         if (reconciled != completionOverrides) completionOverrides = reconciled
     }
-    LaunchedEffect(pendingUndo) {
-        val pending = pendingUndo ?: return@LaunchedEffect
+    LaunchedEffect(pendingDeletion) {
+        val pending = pendingDeletion ?: return@LaunchedEffect
         delay(5_000)
-        if (pendingUndo == pending) pendingUndo = null
+        if (pendingDeletion == pending) pendingDeletion = null
     }
     LaunchedEffect(undoMessage) {
         if (undoMessage != null) {
@@ -143,16 +169,23 @@ fun TodoScheduleSection(
         }
     }
 
-    val today = remember(now, zone) {
-        Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val today = remember(now, effectiveZone) {
+        Instant.ofEpochMilli(now).atZone(effectiveZone).toLocalDate()
     }
     val selectedDate = remember(selectedEpochDay, today) {
         if (selectedEpochDay == NO_SELECTED_DAY) today else LocalDate.ofEpochDay(selectedEpochDay)
     }
     val isToday = selectedDate == today
     val weekDates = remember(selectedDate) { TodoSchedule.weekDates(selectedDate) }
-    val dayTasks = remember(tasks, selectedDate, today, zone) {
-        TodoSchedule.tasksForDate(tasks, selectedDate, today, zone)
+    val dayTasks = remember(tasks, selectedDate, today, effectiveZone, ordering) {
+        TodoSchedule.tasksForDate(
+            tasks = tasks,
+            date = selectedDate,
+            today = today,
+            zone = effectiveZone,
+            mode = ordering?.mode ?: TodoSortMode.DATE,
+            ordering = ordering ?: TodoOrderingSnapshot.Default,
+        )
     }
     val unscheduledOpen = remember(tasks) { TodoSchedule.unscheduledOpenCount(tasks) }
     val editorTask = remember(tasks, editorTaskId) {
@@ -162,12 +195,17 @@ fun TodoScheduleSection(
     LaunchedEffect(editorTaskId, loadState) {
         val id = editorTaskId ?: return@LaunchedEffect
         val ready = loadState as? TodoScheduleLoad.Ready ?: return@LaunchedEffect
-        if (ready.tasks.none { it.id == id }) editorTaskId = null
+        if (ready.snapshot.tasks.none { it.id == id }) editorTaskId = null
     }
 
     fun startAdding() {
         editorTaskId = null
-        adding = true
+        val scheduleStore = personalScheduleStore
+        if (scheduleStore != null) {
+            agendaRequest = AgendaEditorRequest.Add(selectedDate, effectiveZone)
+        } else {
+            adding = true
+        }
     }
 
     fun selectDate(date: LocalDate) {
@@ -175,89 +213,69 @@ fun TodoScheduleSection(
         selectedEpochDay = if (date == today) NO_SELECTED_DAY else date.toEpochDay()
     }
 
-    fun toggleCompletion(task: TodoTask) {
-        if (task.id in completionOverrides) return
-        completionOverrides = completionOverrides + (
-            task.id to TodoCompletionOverride(
-                revision = task.revision + 1,
-                completed = true,
-            )
+    fun submitCompletion(task: TodoTask, target: Boolean) {
+        // 本行在写入结果或 Room Flow 确认前保持锁定；不同任务各自独立。
+        if (task.id in completionOverrides || task.id in inFlightSubmissions) return
+        val optimistic = TodoCompletionOverride(
+            revision = task.revision + 1,
+            completed = target,
         )
-        scope.launch {
-            val completed = try {
-                store.setCompletedIfRevision(task.id, task.revision, completed = true)
-            } catch (cancelled: CancellationException) {
-                completionOverrides = completionOverrides - task.id
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (completed == null) {
-                completionOverrides = completionOverrides - task.id
-                undoMessage = "待办已变化，未能完成"
-                return@launch
-            }
-            completionOverrides = completionOverrides + (
-                completed.id to TodoCompletionOverride(
-                    revision = completed.revision,
-                    completed = true,
-                )
-            )
-            pendingUndo = PendingScheduleUndo.Completion(
-                taskId = completed.id,
-                revision = completed.revision,
-            )
-        }
-    }
-
-    fun undoCompletion(pending: PendingScheduleUndo.Completion) {
-        if (pendingUndo == pending) pendingUndo = null
+        inFlightSubmissions = inFlightSubmissions + task.id
+        completionOverrides = completionOverrides + (task.id to optimistic)
         undoMessage = null
-        completionOverrides = completionOverrides + (
-            pending.taskId to TodoCompletionOverride(
-                revision = pending.revision + 1,
-                completed = false,
-            )
-        )
         scope.launch {
-            val undone = try {
-                store.setCompletedIfRevision(
-                    pending.taskId,
-                    pending.revision,
-                    completed = false,
-                )
+            var writeFailed = false
+            val updated = try {
+                store.setCompletedIfRevision(task.id, task.revision, target)
             } catch (cancelled: CancellationException) {
-                completionOverrides = completionOverrides - pending.taskId
+                if (completionOverrides[task.id] == optimistic) {
+                    completionOverrides = completionOverrides - task.id
+                }
+                inFlightSubmissions = inFlightSubmissions - task.id
                 throw cancelled
             } catch (_: Exception) {
+                writeFailed = true
                 null
             }
-            if (undone == null) {
-                completionOverrides = completionOverrides - pending.taskId
-                undoMessage = "待办已变化，无法撤销"
-            } else {
-                completionOverrides = completionOverrides + (
-                    undone.id to TodoCompletionOverride(
-                        revision = undone.revision,
-                        completed = false,
+            if (completionOverrides[task.id] == optimistic) {
+                if (updated == null) {
+                    completionOverrides = completionOverrides - task.id
+                } else {
+                    completionOverrides = completionOverrides + (
+                        task.id to TodoCompletionOverride(
+                            revision = updated.revision,
+                            completed = updated.completed,
+                        )
                     )
-                )
+                }
+            }
+            inFlightSubmissions = inFlightSubmissions - task.id
+            if (updated == null) {
+                undoMessage = if (writeFailed) {
+                    "待办未能更新，请重试"
+                } else {
+                    "待办已变化，未能更新"
+                }
             }
         }
     }
 
-    fun undoDeletion(pending: PendingScheduleUndo.Deletion) {
-        if (pendingUndo == pending) pendingUndo = null
+    fun undoDeletion(pending: TodoDeletedTask) {
+        if (pendingDeletion == pending) pendingDeletion = null
         undoMessage = null
         scope.launch {
             val restored = try {
-                store.restore(pending.task)
+                store.restoreWithOrder(pending)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                false
+                null
             }
-            if (!restored) undoMessage = "待办已变化，无法撤销"
+            undoMessage = when (restored) {
+                null -> "待办未能恢复，请重试"
+                false -> "待办已变化，无法撤销"
+                true -> null
+            }
         }
     }
 
@@ -280,8 +298,10 @@ fun TodoScheduleSection(
                 "${first.year}年${first.monthValue}月–${last.year}年${last.monthValue}月"
         }
     }
-    // 加载/失败/有效空列表已由正文唯一表达；这里只显示确实存在的日程数量。
-    val countLabel = dayTasks.size.takeIf { it > 0 }?.let { "$it 项" }
+    // 加载/失败/有效空列表已由正文唯一表达；未完成计数独立于当天含已完成项的总数。
+    val countLabel = dayTasks.count { !it.completed }
+        .takeIf { dayTasks.isNotEmpty() }
+        ?.let { "$it 项未完成" }
 
     GlassCard(modifier = modifier.fillMaxWidth().testTag("todo_schedule_section")) {
         Column(
@@ -302,7 +322,14 @@ fun TodoScheduleSection(
                     onClick = ::startAdding,
                     modifier = Modifier.testTag("todo_schedule_add"),
                 ) {
-                    Icon(Icons.Filled.Add, contentDescription = "新增待办")
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = if (personalScheduleStore == null) {
+                            "新增待办"
+                        } else {
+                            "新增待办或日程"
+                        },
+                    )
                 }
             }
 
@@ -380,15 +407,19 @@ fun TodoScheduleSection(
                 ) { Text("回到今天") }
             }
 
-            when (val load = loadState) {
-                TodoScheduleLoad.Loading -> Text(
-                    "正在读取待办",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 4.dp),
+            personalScheduleStore?.let { scheduleStore ->
+                ScheduleDayList(
+                    store = scheduleStore,
+                    date = selectedDate,
+                    zone = effectiveZone,
+                    onEdit = { schedule ->
+                        agendaRequest = AgendaEditorRequest.EditSchedule(schedule.id)
+                    },
                 )
+            }
 
-                TodoScheduleLoad.Failed -> Row(
+            when {
+                loadState is TodoScheduleLoad.Failed -> Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -404,8 +435,9 @@ fun TodoScheduleSection(
                     ) { Text("重试") }
                 }
 
-                is TodoScheduleLoad.Ready -> {
-                    if (load.tasks.isEmpty()) {
+                loadedSnapshot != null -> {
+                    val readyTasks = loadedSnapshot.tasks
+                    if (readyTasks.isEmpty()) {
                         Row(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -421,7 +453,7 @@ fun TodoScheduleSection(
                     } else if (dayTasks.isEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                "这天没有未完成待办。",
+                                "这天没有待办。",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -441,17 +473,20 @@ fun TodoScheduleSection(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             visibleTasks.forEach { task ->
-                                ScheduleTaskRow(
-                                    task = task,
-                                    now = now,
-                                    zone = zone,
-                                    completionOverride = completionOverrides[task.id],
-                                    onToggle = { toggleCompletion(task) },
-                                    onEdit = {
-                                        adding = false
-                                        editorTaskId = task.id
-                                    },
-                                )
+                                key(task.id) {
+                                    ScheduleTaskRow(
+                                        task = task,
+                                        now = now,
+                                        zone = effectiveZone,
+                                        completionOverride = completionOverrides[task.id],
+                                        submitting = task.id in inFlightSubmissions,
+                                        onToggle = { target -> submitCompletion(task, target) },
+                                        onEdit = {
+                                            adding = false
+                                            editorTaskId = task.id
+                                        },
+                                    )
+                                }
                             }
                         }
                         if (dayTasks.size > VISIBLE_TASK_LIMIT) {
@@ -470,9 +505,16 @@ fun TodoScheduleSection(
                         }
                     }
                 }
+
+                else -> Text(
+                    "正在读取待办",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
             }
 
-            pendingUndo?.let { pending ->
+            pendingDeletion?.let { pending ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -481,21 +523,13 @@ fun TodoScheduleSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        when (pending) {
-                            is PendingScheduleUndo.Completion -> "已完成"
-                            is PendingScheduleUndo.Deletion -> "已删除"
-                        },
+                        "已删除",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     CampusTextButton(
-                        onClick = {
-                            when (pending) {
-                                is PendingScheduleUndo.Completion -> undoCompletion(pending)
-                                is PendingScheduleUndo.Deletion -> undoDeletion(pending)
-                            }
-                        },
+                        onClick = { undoDeletion(pending) },
                     ) { Text("撤销") }
                 }
             }
@@ -519,8 +553,24 @@ fun TodoScheduleSection(
             },
             onDeleted = { deleted ->
                 // 与完整待办编辑器一致：删除后在同一页给一次恢复机会。
-                pendingUndo = PendingScheduleUndo.Deletion(deleted)
+                pendingDeletion = deleted
                 undoMessage = null
+            },
+        )
+    }
+
+    val scheduleStore = personalScheduleStore
+    if (scheduleStore != null) {
+        val activeAgendaRequest = agendaRequest
+        AgendaEditorHost(
+            todoStore = store,
+            personalScheduleStore = scheduleStore,
+            request = activeAgendaRequest,
+            onDismiss = {
+                // 旧面板的异步收尾（如 NonCancellable 删除）不得清掉随后打开的新请求。
+                if (agendaRequest === activeAgendaRequest) {
+                    agendaRequest = null
+                }
             },
         )
     }
@@ -589,16 +639,186 @@ private fun ScheduleDayCell(
 }
 
 @Composable
+private fun ScheduleDayList(
+    store: PersonalScheduleStore,
+    date: LocalDate,
+    zone: ZoneId,
+    onEdit: (PersonalSchedule) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var readGeneration by rememberSaveable { mutableIntStateOf(0) }
+    // 设备本地半开窗口：结束恰好落在次日零点的日程不会漏到次日。
+    val window = remember(date, zone) { PersonalScheduleTime.dayWindow(date, zone) }
+    val loadState by produceState<ScheduleListLoad>(
+        initialValue = ScheduleListLoad.Loading,
+        store,
+        window,
+        readGeneration,
+        lifecycleOwner,
+    ) {
+        value = ScheduleListLoad.Loading
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            try {
+                store.observeWindow(window.fromInclusive, window.untilExclusive)
+                    .collect { value = ScheduleListLoad.Ready(it) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                value = ScheduleListLoad.Failed
+            }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("todo_schedule_schedule_list"),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("日程", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.weight(1f))
+            if (zone != PersonalScheduleTime.SHANGHAI) {
+                Text(
+                    "设备时间",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("todo_schedule_schedule_timezone"),
+                )
+            }
+        }
+        when (val state = loadState) {
+            ScheduleListLoad.Failed -> Row(
+                modifier = Modifier.fillMaxWidth().heightIn(min = 32.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "日程读取失败。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                CampusTextButton(
+                    onClick = { readGeneration++ },
+                    modifier = Modifier.testTag("todo_schedule_schedule_retry"),
+                ) { Text("重试") }
+            }
+
+            is ScheduleListLoad.Ready -> {
+                val schedules = PersonalSchedulePresentation.sorted(state.schedules)
+                if (schedules.isEmpty()) {
+                    Text(
+                        "这天没有日程。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("todo_schedule_schedule_empty"),
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        schedules.forEach { schedule ->
+                            key(schedule.id) {
+                                ScheduleItemRow(
+                                    schedule = schedule,
+                                    date = date,
+                                    zone = zone,
+                                    onEdit = { onEdit(schedule) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            else -> Text(
+                "正在读取日程",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("todo_schedule_schedule_loading"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScheduleItemRow(
+    schedule: PersonalSchedule,
+    date: LocalDate,
+    zone: ZoneId,
+    onEdit: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    GlassSurface(
+        onClick = onEdit,
+        shape = RoundedCornerShape(14.dp),
+        color = scheme.surfaceContainerHigh.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.35f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("todo_schedule_item_${schedule.id}"),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(30.dp)
+                    .background(
+                        scheduleAccent(scheme, schedule.id),
+                        RoundedCornerShape(2.dp),
+                    ),
+            )
+            Column(
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    schedule.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = scheme.onSurface,
+                    modifier = Modifier.testTag("todo_schedule_item_title_${schedule.id}"),
+                )
+                Text(
+                    PersonalSchedulePresentation.timeLabel(schedule, date, zone),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = scheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("todo_schedule_item_time_${schedule.id}"),
+                )
+                schedule.location?.takeIf { it.isNotBlank() }?.let { location ->
+                    Text(
+                        location,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("todo_schedule_item_location_${schedule.id}"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ScheduleTaskRow(
     task: TodoTask,
     now: Long,
     zone: ZoneId,
     completionOverride: TodoCompletionOverride?,
-    onToggle: () -> Unit,
+    submitting: Boolean,
+    onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
 ) {
     val completed = completionOverride?.completed ?: task.completed
-    val pending = completionOverride != null
+    // 与 submitCompletion 的拒绝条件保持一致，避免可点击但提交被丢弃。
+    val pending = completionOverride != null || submitting
     val scheme = MaterialTheme.colorScheme
     val deadline = task.dueAt
     val accent = if (!completed && deadline != null && deadline <= now) {
@@ -628,7 +848,7 @@ private fun ScheduleTaskRow(
             )
             GlassCheckbox(
                 checked = completed,
-                onCheckedChange = { if (!pending) onToggle() },
+                onCheckedChange = { target -> if (!pending) onToggle(target) },
                 enabled = !pending,
                 modifier = Modifier.semantics {
                     contentDescription = if (completed) {
@@ -703,10 +923,11 @@ private fun scheduleAccent(scheme: ColorScheme, taskId: String): Color {
 private sealed interface TodoScheduleLoad {
     data object Loading : TodoScheduleLoad
     data object Failed : TodoScheduleLoad
-    data class Ready(val tasks: List<TodoTask>) : TodoScheduleLoad
+    data class Ready(val snapshot: TodoSnapshot) : TodoScheduleLoad
 }
 
-private sealed interface PendingScheduleUndo {
-    data class Completion(val taskId: String, val revision: Int) : PendingScheduleUndo
-    data class Deletion(val task: TodoTask) : PendingScheduleUndo
+private sealed interface ScheduleListLoad {
+    data object Loading : ScheduleListLoad
+    data object Failed : ScheduleListLoad
+    data class Ready(val schedules: List<PersonalSchedule>) : ScheduleListLoad
 }

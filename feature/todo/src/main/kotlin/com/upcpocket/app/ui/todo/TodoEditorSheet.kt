@@ -46,8 +46,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.upcpocket.app.todo.TodoStore
+import com.upcpocket.app.todo.data.TodoDeletedTask
 import com.upcpocket.app.todo.data.TodoFormat
+import com.upcpocket.app.todo.data.TodoImportance
+import com.upcpocket.app.todo.data.TodoSnapshot
 import com.upcpocket.app.todo.data.TodoTask
 import java.time.Instant
 import java.time.LocalDate
@@ -55,13 +59,20 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val IMPORTANCE_LABELS = listOf("高", "普通", "低")
 
 /**
  * 新增/编辑待办底部面板。
  *
  * 新增模式回车保存后保留面板并清空输入，便于连续添加；编辑模式回车保存并关闭。
  * 截止与一次性提醒分别编辑，时间均按设备本地日期和时分保存；空白标题不可保存。
+ * 编辑时等待真实重要程度到达后才允许保存；内容改动整体保存，表单内容相对打开时未变则只提交重要程度，
+ * 避免旧表单把通知稍后提醒等外部更新写回。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -69,7 +80,9 @@ fun TodoEditorSheet(
     store: TodoStore,
     initialTask: TodoTask?,
     onDismiss: () -> Unit,
-    onDeleted: (TodoTask) -> Unit = {},
+    onDeleted: (TodoDeletedTask) -> Unit = {},
+    /** 仅新增模式生效：从选中日期进入时预填的截止时点。 */
+    initialDueAt: Long? = null,
 ) {
     val context = LocalContext.current
     val zone = remember { ZoneId.systemDefault() }
@@ -79,9 +92,29 @@ fun TodoEditorSheet(
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
 
+    val supportsOrdering = store.supportsOrdering
+    val newTaskInitialDueAt = initialDueAt.takeIf { initialTask == null }
     var title by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.title.orEmpty()) }
-    var dueAt by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueAt) }
+    var dueAt by rememberSaveable(initialTask?.id, newTaskInitialDueAt) {
+        mutableStateOf(initialTask?.dueAt ?: newTaskInitialDueAt)
+    }
     var reminderAt by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.reminderAt) }
+    // 打开或还原表单时的基准字段；initialTask 会随外部更新变化，不能拿最新任务反推用户改过什么。
+    val baselineTitle by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.title.orEmpty())
+    }
+    val baselineDueAt by rememberSaveable(initialTask?.id) { mutableStateOf(initialTask?.dueAt) }
+    val baselineReminderAt by rememberSaveable(initialTask?.id) {
+        mutableStateOf(initialTask?.reminderAt)
+    }
+    var importance by rememberSaveable(initialTask?.id) {
+        mutableStateOf<TodoImportance?>(
+            if (initialTask == null || !supportsOrdering) TodoImportance.NORMAL else null,
+        )
+    }
+    var importanceLoaded by remember(initialTask?.id) {
+        mutableStateOf(initialTask == null || !supportsOrdering)
+    }
     var showDueDate by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
     var showDueTime by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
     var showReminderDate by rememberSaveable(initialTask?.id) { mutableStateOf(false) }
@@ -89,6 +122,25 @@ fun TodoEditorSheet(
     var saving by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var access by remember { mutableStateOf(store.reminderAccess()) }
+    val snapshotFlow = remember(store) {
+        store.snapshot.map<TodoSnapshot, TodoSnapshot?> { it }
+    }
+    val listSnapshot by snapshotFlow.collectAsStateWithLifecycle(initialValue = null)
+
+    LaunchedEffect(initialTask?.id, listSnapshot, supportsOrdering) {
+        val task = initialTask ?: return@LaunchedEffect
+        if (!supportsOrdering) {
+            importance = TodoImportance.NORMAL
+            importanceLoaded = true
+            return@LaunchedEffect
+        }
+        if (importanceLoaded) return@LaunchedEffect
+        // 编辑时等重要程度与任务从同一份真实快照到达；不覆盖用户已选值。
+        val snapshot = listSnapshot ?: return@LaunchedEffect
+        val loaded = snapshot.ordering.importanceOf(task.id)
+        importanceLoaded = true
+        if (importance == null) importance = loaded
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -104,16 +156,37 @@ fun TodoEditorSheet(
 
     fun save(keepOpen: Boolean) {
         val trimmed = title.trim()
+        val selectedImportance = importance ?: return
         if (trimmed.isEmpty() || saving) return
         saving = true
         errorText = null
         scope.launch {
             try {
-                val saved = if (initialTask == null) {
-                    store.add(trimmed, reminderAt, dueAt)
-                    true
-                } else {
-                    store.edit(initialTask.id, trimmed, reminderAt, dueAt)
+                // 表单内容相对打开时未改，只提交重要程度，保留任务上更新的提醒、发送状态与 revision。
+                // 旧 Store 没有排序表，仍走原有整体保存路径。
+                val contentUnchanged = initialTask != null &&
+                    trimmed == baselineTitle &&
+                    reminderAt == baselineReminderAt &&
+                    dueAt == baselineDueAt
+                val saved = when {
+                    initialTask == null && supportsOrdering -> {
+                        store.add(trimmed, reminderAt, dueAt, selectedImportance)
+                        true
+                    }
+                    initialTask == null -> {
+                        store.add(trimmed, reminderAt, dueAt)
+                        true
+                    }
+                    supportsOrdering && contentUnchanged ->
+                        store.setImportance(initialTask.id, selectedImportance)
+                    supportsOrdering -> store.edit(
+                        initialTask.id,
+                        trimmed,
+                        reminderAt,
+                        dueAt,
+                        selectedImportance,
+                    )
+                    else -> store.edit(initialTask.id, trimmed, reminderAt, dueAt)
                 }
                 if (!saved) {
                     saving = false
@@ -124,6 +197,7 @@ fun TodoEditorSheet(
                     title = ""
                     reminderAt = null
                     dueAt = null
+                    importance = TodoImportance.NORMAL
                     saving = false
                     runCatching { focusRequester.requestFocus() }
                     keyboard?.show()
@@ -195,12 +269,36 @@ fun TodoEditorSheet(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
                     onDone = {
-                        if (title.trim().isNotEmpty() && !saving) {
+                        if (title.trim().isNotEmpty() && !saving && importance != null) {
                             save(keepOpen = initialTask == null)
                         }
                     },
                 ),
             )
+
+            if (supportsOrdering) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("重要程度", style = MaterialTheme.typography.titleSmall)
+                    val selectedImportance = importance
+                    if (selectedImportance == null) {
+                        Text(
+                            "正在读取重要程度",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        com.upcpocket.app.ui.components.CampusSegmentedTabs(
+                            tabs = IMPORTANCE_LABELS,
+                            selectedIndex = selectedImportance.ordinal,
+                            onSelect = { index ->
+                                importance = TodoImportance.entries[index]
+                            },
+                            modifier = Modifier.fillMaxWidth().testTag("todo_importance"),
+                            enabled = !saving,
+                        )
+                    }
+                }
+            }
 
             Row(
                 Modifier.fillMaxWidth(),
@@ -331,10 +429,30 @@ fun TodoEditorSheet(
                         onClick = {
                             if (saving) return@CampusTextButton
                             saving = true
+                            errorText = null
                             scope.launch {
-                                store.delete(initialTask.id)?.let(onDeleted)
-                                saving = false
-                                onDismiss()
+                                // Room 回流可能先移除任务并让编辑器离开组合，从而取消本面板的作用域。
+                                // 删除与撤销快照回传必须完成，否则任务已删却收不到恢复入口。
+                                withContext(NonCancellable) {
+                                    try {
+                                        val deleted = store.deleteWithOrder(initialTask.id)
+                                        if (deleted == null) {
+                                            saving = false
+                                            errorText = "待办已不存在"
+                                        } else {
+                                            // 删除回流会让宿主按任务消失关闭本面板；这里不再调用 onDismiss，
+                                            // 否则迟到的收尾会关闭用户随后打开的新编辑/新增面板。
+                                            // 保持 saving 锁住本面板，直到回流将其移除。
+                                            onDeleted(deleted)
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        saving = false
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        saving = false
+                                        errorText = "删除失败，请重试"
+                                    }
+                                }
                             }
                         },
                         enabled = !saving,
@@ -352,7 +470,7 @@ fun TodoEditorSheet(
                 ) { Text("取消") }
                 com.upcpocket.app.ui.components.CampusButton(
                     onClick = { save(keepOpen = false) },
-                    enabled = title.trim().isNotEmpty() && !saving,
+                    enabled = title.trim().isNotEmpty() && !saving && importance != null,
                     modifier = Modifier.testTag("todo_save"),
                 ) {
                     Text("保存")

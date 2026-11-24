@@ -22,9 +22,13 @@
 
 2.0.8 增加 `UiSurface.SERVICE_DIRECTORY`，`PluginEntry.category: UiCategory = GENERAL` 和 `keywords: String = ""` 作为分类/搜索元数据；分类为学习与空间、校园生活、校务与成长、常用工具。稳定 ID 和路由保持；服务目录与首页固定共用贡献，不复制业务状态。宿主 `official.calendar` 是固定公开外链服务，不塞入课表领域契约，也不要求账号或课表插件。
 
+2.1.1 开发版的成绩使用 `grades.home` 作为服务入口 ID 和应用内路由。宿主为该页注入仅打开固定学校成绩网页的回调，用户主动选择后由系统浏览器处理。 [成绩插件](feature/grades/src/main/kotlin/com/upcpocket/app/grades/GradesPlugin.kt) · [官方网页目录](app/src/main/java/com/upcpocket/app/ui/official/OfficialWebLinks.kt)
+
 2.1.0 中，宿主在待办页和待办能力可用时，把同一 `TodoScheduleSection` 装配到所选宿主的 CompositionLocal 槽位：默认注入 `LocalTimetableTodoSlot`，在 `timetable.week` 的滚动区域顶部显示；选择专注页时注入 `LocalFocusTodoSlot`，在计时控制与标签之间显示。上区从 `TodoStore.tasks` 按设备本地日期派生，可在学校账号恢复和课表未同步时使用。选择只保存在宿主 `UiPrefsStore`，缺键回退课表页，不改变待办数据、提醒或系统入口。两个宿主都不可用时两个槽位都不注入；只剩一个宿主且偏好指向缺失页面时，`todo.list` 保留为一级页且不改写偏好。`todo.list` 继续承载完整清单以及通知和组件请求的编辑器。宿主把它作为二级页打开时，通过 `LocalTodoListBack` 提供返回动作。 [课表页](feature/timetable/src/main/kotlin/com/upcpocket/app/timetable/TimetableScreen.kt) · [专注页](feature/focus/src/main/kotlin/com/upcpocket/app/ui/focus/FocusScreen.kt) · [日程待办](feature/todo/src/main/kotlin/com/upcpocket/app/ui/todo/TodoScheduleSection.kt) · [宿主导航](app/src/main/java/com/upcpocket/app/ui/nav/AppNav.kt)
 
 2.1.0 后开发改动（未发布）：首页与课表页模块支持长按拖动排序。通用容器 `ReorderableModuleColumn` 归 `core:designsystem`，由宿主传入稳定 key、可见项、`scrollState`、`enabled` 与写回回调；课表页通过 `LocalTimetableModuleLayout`（`TimetableModuleLayout`、`TimetableModuleId`）接收宿主顺序、开关与回调，缺省回退 `[TODO_SCHEDULE, TIMETABLE]`。顺序只保存在宿主 `UiPrefsStore`，不改变业务数据或触发校园请求；开关关闭时仍按已保存顺序渲染并锁定，写回前在同一 edit 内复核开关。
+
+`ReorderableModuleColumn` 的分组重载接收 `itemGrouped: (T) -> Boolean`，为标记的模块在拖动时绘制覆盖整组的托底。原签名沿用单卡轮廓。拖动外观随当前界面材质变化，Material 3 使用实色托底、圆角阴影和主题描边，轻量玻璃使用半透明托底和渐变高光。 [拖动容器](core/designsystem/src/main/kotlin/com/upcpocket/app/ui/components/ReorderableModuleColumn.kt)
 
 2.1.0 后开发改动（未发布）：外观新增自定义背景与取色卡。`CustomBackgroundStore` 把用户主动选择的图片下采样后保存到私有 `noBackupFilesDir/appearance/custom_background.jpg`，以该 JPEG 为唯一事实来源；导入与清除由存储层互斥串行，成功后 `revision` 变更流通知宿主和设置页重新读盘，`UiPrefsStore` 只保存可见度 `custom_background_opacity` 与取色卡种子色 `custom_theme_seed_argb`。`GlassEnvironment(backgroundImage, backgroundOpacity)` 接收解码后的背景图；`LocalHasCustomBackground` 与 `appScaffoldContainerColor()` 让页面容器在存在背景图时透明，`ThemePreset.CUSTOM` 与 `MaterialYouScheme.extractSeedColors` 提供取色卡配色。
 
@@ -75,6 +79,8 @@ suspend fun authenticate(
 
 `Success` 返回业务 Cookie 列表；`Failure` 返回固定 `UpcAuthFailure`，仅 `INTERACTION_REQUIRED` 可带学校正常登录入口。失败枚举区分凭据、交互、网络、TLS、上游、协议、账号不可用/变化、访问拒绝。结果到达后调用方仍复核账号及代次，不能只凭 Success 持久化。
 
+[GradesAuthenticator](core/upc-auth/src/main/kotlin/com/upcpocket/app/upcauth/UpcGradesAuthenticator.kt) 使用相同的账号与代次入参，并建立独立的成绩会话。认证适配校验 CAS 的成绩回调，成绩服务仅对学校成绩接口使用业务 Cookie。当前响应的归属依据本次认证会话与本机账号引用。
+
 校园卡、libseat、超星、石光与 e站通各有业务结果/适配接口，不强制套用课表结果类型。入口索引：[UpcCardAuthenticator](core/upc-auth/src/main/kotlin/com/upcpocket/app/upcauth/UpcCardAuthenticator.kt)、[LibraryAccountAuthenticator](feature/library/src/main/kotlin/com/upcpocket/app/library/LibraryAccountAuthenticator.kt)、[ChaoxingAccountAuthenticator](feature/library/src/main/kotlin/com/upcpocket/app/library/ChaoxingAccountAuthenticator.kt)、[石光认证契约](core/upc-auth/src/main/kotlin/com/upcpocket/app/upcauth/UpcShiguangAuthModels.kt)、[e站通认证契约](core/upc-auth/src/main/kotlin/com/upcpocket/app/upcauth/UpcServicePortalAuthModels.kt)。业务 token/Cookie 均为敏感值，不输出结果对象作调试记录。
 
 ## 业务能力与系统消费者
@@ -87,9 +93,15 @@ suspend fun authenticate(
 | [DirectCardSnapshot](feature/card/src/main/kotlin/com/upcpocket/app/data/ecard/DirectCardBalance.kt) | 原始 `balanceCents`/`transitionCents`、格式化 `balanceText`/`transitionText`；新增派生 `totalBalanceText` | 总额以十进制相加，页面与组件用总额为主值、小字展示过渡余额；不改原始字段含义或持久化格式 |
 | [PowerService](feature/power/src/main/kotlin/com/upcpocket/app/power/PowerService.kt) | 电量查询与快照能力 | 唐岛湾输入/协议，组件与页面同源；完整签名以源码为准 |
 | [TimetableService](feature/timetable/src/main/kotlin/com/upcpocket/app/timetable/TimetableService.kt) | `state`/`todayState`，`suspend open()`、`refresh()`、`selectWeek(week: Int)`、`refreshToday()`；`readWidgetSnapshot()` | 查看周与今日分离；refreshToday 为本地恢复，不等同周联网刷新 |
+| [GradesService](feature/grades/src/main/kotlin/com/upcpocket/app/grades/GradesService.kt) | 恢复当前账号的成绩快照，用户主动同步学校可查学期，按账号失效范围清理 | 各学期的完整结果独立更新，快照同时保存部分失败的范围。筛选由界面根据已加载的快照完成 |
 | `CampusMapCapabilities.PLACE_REQUESTS` | `CampusMapPlaceRequests.offer(location: String)`、`offer(campus: CampusId, placeId: String)` | 宿主从活动插件解析并在内存中交给地图页。第一种用于课表的地点文字，第二种用于通讯录的已关联地址。两种请求都由用户主动触发 |
 | [TodoStore](feature/todo/src/main/kotlin/com/upcpocket/app/todo/TodoService.kt) | `tasks: Flow<List<TodoTask>>`；原 `add(title, reminderAt)` / `edit(id, title, reminderAt)` 保留，带 `dueAt: Long?` 重载；`delete(id): TodoTask?`；`setPinned(id, pinned): Boolean`、`reorderIncomplete(orderedIds): Boolean` | 截止与提醒独立；原新增无截止，原编辑保留已有截止，新编辑可显式清除；写入维护 revision；置顶与未完成组内排序原子落盘并刷新组件，不打断已有提醒 revision；失败不捏造已保存任务 |
 | `TodoStore.setCompletedIfRevision(id: String, revision: Int, completed: Boolean): TodoTask?` | suspend；成功条件更新后返回任务，否则 null | 提醒/撤销旧动作必须守住 revision，不能退化成无条件更新 |
+| `TodoStore.snapshot` / `supportsOrdering`（2.1.1 开发版） | `Flow<TodoSnapshot>` 同时包含任务和排序，完整列表与日程共用 | Room 在同一次读事务取得任务、模式和各项排序记录。旧 Store 默认日期模式，排序控件按排序能力显示 |
+| `TodoStore.setSortMode` / `moveTask(id, direction, expectedNeighborId)` | 选择模式或按当前同组邻居换位，返回请求是否生效 | 换位事务复核手动模式、任务和相邻位置，只更新独立排序记录 |
+| `TodoStore.add/edit(..., importance)` / `setImportance` | 可在内容保存时指定重要程度，也可只更新重要程度 | 内容和重要程度共用写事务。纯重要程度修改保留提醒时刻、发送状态和 revision |
+| `TodoStore.deleteWithOrder` / `restoreWithOrder` | 删除与撤销通过 `TodoDeletedTask` 携带任务、重要程度和手动位次 | 同一事务写任务和其排序记录。恢复时拒绝覆盖已存在的任务 |
+| `TodoCapabilities.personalSchedule` (`todo.schedule`) | [PersonalScheduleStore](feature/todo/src/main/kotlin/com/upcpocket/app/todo/PersonalSchedule.kt) 按 `observeWindow(fromInclusive, untilExclusive)` 订阅本机日程，窗口使用毫秒时点 | 记录使用独立 ID 与 `revision`。编辑和删除按当前版本提交，冲突时由表单保留草稿并提示 |
 | [LibraryService](feature/library/src/main/kotlin/com/upcpocket/app/library/LibraryService.kt) / [ChaoxingService](feature/library/src/main/kotlin/com/upcpocket/app/library/ChaoxingService.kt) | 各系统会话、本人验证、读取与受控提交 | 两套协议/结果不混用，未知提交保持防重 |
 | [FocusService](feature/focus/src/main/kotlin/com/upcpocket/app/focus/FocusService.kt) | 本机计时/记录能力 | 独立于学校账号，Room 历史兼容 |
 | [ShiguangService](feature/shiguang/src/main/kotlin/com/upcpocket/app/shiguang/ShiguangService.kt) / [ServicePortalService](feature/service-portal/src/main/kotlin/com/upcpocket/app/serviceportal/ServicePortalService.kt) | 各自只读查询/分页与 UI 状态 | 失败、有效空、部分结果与登录回退分别表达 |
@@ -102,6 +114,8 @@ suspend fun authenticate(
 
 Todo 新增 `pendingCreateRequest: StateFlow<String?>`、`openCreate(): String`、`openCreate(requestId: String): Boolean` 与 `consumeCreateRequest()`，与原任务打开请求分别消费；只有活动页面打开编辑器。`TodoLaunchContract` 的新建/打开只接受完整 UUID 分组，合法大小写规范为同一 UUID，拒绝 `UUID.fromString` 宽松接受的缩写。`readWidgetSnapshot(maxVisibleRows: Int = 4)` 异步读取本机库，区分 `NotRestored`、`ReadFailed` 与 `Ready(tasks, incompleteCount)`；Ready 空列表才是有效空，总数包含全部未完成任务。`onTasksChanged` 是宿主注入的窄本地刷新回调，覆盖存储/revision 的成功变化、首次恢复成功与首次恢复失败的状态更新，不向 feature 暴露 AppGraph；回调失败不改变已提交结果。
 
+个人日程的时间窗包含起点、排除终点。宿主从最终激活的待办插件取得日程能力，将窗口订阅和打开编辑器的动作交给课表 UI。`AgendaEditorHost` 接收所选日期及其时区，或接收已有日程的 ID。日程表单统一按 `Asia/Shanghai` 录入，课表和首页按上海日期订阅，日程待办按设备本地日期订阅。日程写入只更新个人日程表。 [能力声明](feature/todo/src/main/kotlin/com/upcpocket/app/todo/TodoPlugin.kt) · [Room 数据库](feature/todo/src/main/kotlin/com/upcpocket/app/todo/data/TodoDatabase.kt)
+
 [TodoWidgetRenderer](feature/todo/src/main/kotlin/com/upcpocket/app/todo/TodoWidgetRenderer.kt) 只接收本机摘要、实际尺寸派生的 `TodoWidgetLayout` 和宿主提供的 `TodoWidgetActions`；最多四行，总数不限于可见行。标题/数量、正文、新建与完成分别绑定动作，完成使用 `setOnCheckedChangeResponse`，PendingIntent 的身份/可变性与实例验证归宿主；null 摘要表示插件不可用，不等同有效空。
 
 [WidgetAppearance](core/designsystem/src/main/kotlin/com/upcpocket/app/designsystem/WidgetAppearance.kt) 的全局偏好识别 `SOLID`、`TRANSLUCENT`、`GLASS`，缺键或未知值回退近实底。宿主按 Widget ID 的 Provider 给独立玻璃版传入 `FROSTED_GLASS`，给原组件传入 `UiPrefsStore` 异步恢复的全局偏好。`WidgetRenderSupport.applyAppearance(views, rootViewId, appearance)` 设置静态背景，`WidgetAppearance.textColorResource` 为磨砂背景选择次要文字与状态颜色资源。两种 Provider 共用 renderer、数据发布屏障和每类刷新任务。电量的显式刷新动作指向实际 Provider，待办完成校验两个同类 Provider 的当前实例归属。待办文字用资源 ID 交 Launcher 解析，校园卡、电量和课表的部分文字由应用渲染时解析。保存全局外观只触发本地重绘。
@@ -111,6 +125,8 @@ Todo 新增 `pendingCreateRequest: StateFlow<String?>`、`openCreate(): String`�
 2.0.9 开发版的课表组件沿用首页的分钟口径，使用一次上海时区时刻判定快照日期、当前课程和剩余分钟。有可靠起止时间且正在上课时，宿主在同一课表本地任务中安排下一个整分钟。实际执行时重新读取本机快照和时钟，因此系统延迟后会直接显示当时的课程状态。 [课表组件开发记录](docs/design/2.0.9-update-plan.md#今日课表组件显示剩余上课时间)
 
 2.1.0 的 `TimetableService.readWeekWidgetSnapshot()` 从当前账号缓存取出上海实际日期所在的周日至周六，按天给出覆盖状态和课程名、节次。相邻成功周可按实际日期补齐。完整覆盖且无课才是空周。宿主使用 `isWeekWidgetSnapshotCurrent()` 在发布前复核账号绑定、读取版本和日期，周组件整卡沿用 `WidgetLaunchTarget.TIMETABLE`。 [课表服务](feature/timetable/src/main/kotlin/com/upcpocket/app/timetable/TimetableService.kt)
+
+2.1.1 的「今明课表」和「本周课表」可通过 `readCalendarWidgetSnapshots()` 共用一次本机缓存读取。今明快照按上海日期查找今天和次日各自的覆盖，周六的次日可来自另一教学周。每一天分别报告课程、已同步无课、未同步、学期外、冲突或读取失败。`isTodayTomorrowWidgetSnapshotCurrent()` 在发布前复核账号、凭据、业务与缓存代次、读取版本和日期。整卡沿用不可变的课表导航动作。 [课表服务](feature/timetable/src/main/kotlin/com/upcpocket/app/timetable/TimetableService.kt)
 
 ## Web 本机导入契约
 

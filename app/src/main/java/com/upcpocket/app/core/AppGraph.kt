@@ -32,6 +32,9 @@ import com.upcpocket.app.directory.DirectoryCampusMap
 import com.upcpocket.app.directory.DirectoryPlugin
 import com.upcpocket.app.platform.diagnostics.Diagnostics
 import com.upcpocket.app.focus.FocusPlugin
+import com.upcpocket.app.grades.GradesCapabilities
+import com.upcpocket.app.grades.GradesFiles
+import com.upcpocket.app.grades.GradesPlugin
 import com.upcpocket.app.data.library.LibraryUser
 import com.upcpocket.app.library.ChaoxingAccountAuthResult
 import com.upcpocket.app.library.ChaoxingAccountAuthenticator
@@ -56,15 +59,18 @@ import com.upcpocket.app.timetable.TimetableCampusMap
 import com.upcpocket.app.timetable.TimetableFiles
 import com.upcpocket.app.timetable.TimetablePlugin
 import com.upcpocket.app.timetable.TimetableService
+import com.upcpocket.app.todo.PersonalScheduleStore
 import com.upcpocket.app.todo.TodoCapabilities
 import com.upcpocket.app.todo.TodoLaunchContract
 import com.upcpocket.app.todo.TodoPlugin
 import com.upcpocket.app.todo.TodoStore
 import com.upcpocket.app.update.UpdateController
 import com.upcpocket.app.update.UpdateControllerFactory
+import com.upcpocket.app.ui.official.OfficialWebCatalog
 import com.upcpocket.app.upcauth.UpcChaoxingAuthFailure
 import com.upcpocket.app.upcauth.UpcChaoxingAuthResult
 import com.upcpocket.app.upcauth.UpcChaoxingAuthenticator
+import com.upcpocket.app.upcauth.UpcGradesAuthenticator
 import com.upcpocket.app.upcauth.UpcLibraryAuthFailure
 import com.upcpocket.app.upcauth.UpcLibraryAuthResult
 import com.upcpocket.app.upcauth.UpcLibraryAuthenticator
@@ -206,6 +212,13 @@ object AppGraph {
             TimetableFiles.clearSession(appContext)
         }
         if (!timetableCleared) {
+            failure = AccountInvalidationFailure.PERSONAL_DATA_CLEAR_FAILED
+        }
+        val grades = activePlugins.capability(GradesCapabilities.read)
+        val gradesCleared = grades?.invalidateForAccount(request.scope)
+            ?: (request.scope != AccountDataScope.PERSONAL_DATA ||
+                GradesFiles.clearAll(appContext.noBackupFilesDir))
+        if (!gradesCleared) {
             failure = AccountInvalidationFailure.PERSONAL_DATA_CLEAR_FAILED
         }
         if (request.scope == AccountDataScope.PERSONAL_DATA) {
@@ -494,6 +507,12 @@ object AppGraph {
         ShiguangPlugin(account = account, authenticator = authenticator, interactiveAuthenticator = authenticator)
     }
 
+    private val gradesPlugin: GradesPlugin by lazy {
+        GradesPlugin(appContext, account, UpcGradesAuthenticator(account)) { context ->
+            OfficialWebCatalog.open(context, OfficialWebCatalog.academicScores)
+        }
+    }
+
     private val servicePortalPlugin: ServicePortalPlugin by lazy {
         ServicePortalPlugin(account = account, authenticator = UpcServicePortalAuthenticator(account))
     }
@@ -530,6 +549,7 @@ object AppGraph {
             runtime.register(focusPlugin.descriptor) { focusPlugin }
             runtime.register(todoPlugin.descriptor) { todoPlugin }
             runtime.register(timetablePlugin.descriptor) { timetablePlugin }
+            runtime.register(gradesPlugin.descriptor) { gradesPlugin }
             runtime.register(shiguangPlugin.descriptor) { shiguangPlugin }
             runtime.register(servicePortalPlugin.descriptor) { servicePortalPlugin }
             runtime.register(campusMapPlugin.descriptor) { campusMapPlugin }
@@ -602,6 +622,10 @@ object AppGraph {
     /** 通知点击/待办页共享的本地数据源；插件未激活时不打开任何任务。 */
     val todoStoreOrNull: TodoStore?
         get() = activePlugins.capability(TodoCapabilities.store)
+
+    /** 个人日程仅由待办插件提供；缺失时课表与首页不显示本机日程入口。 */
+    val personalScheduleStoreOrNull: PersonalScheduleStore?
+        get() = activePlugins.capability(TodoCapabilities.personalSchedule)
 
     /**
      * 启动装配；由 Application 在设置 Context 后调用。

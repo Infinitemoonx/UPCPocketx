@@ -29,3 +29,19 @@ todo 使用独立 `upcpocket-todo.db`（当前 v3：v1→v2 无损增加可空 `
 ## 证据与验证
 
 [focus AppDatabase](../../feature/focus/src/main/kotlin/com/upcpocket/app/data/db/AppDatabase.kt)、[LegacyScheduleTables](../../feature/focus/src/main/kotlin/com/upcpocket/app/data/db/LegacyScheduleTables.kt)、[TodoDatabase](../../feature/todo/src/main/kotlin/com/upcpocket/app/todo/data/TodoDatabase.kt)、[TodoService](../../feature/todo/src/main/kotlin/com/upcpocket/app/todo/TodoService.kt)、[M2](../m2/README.md)、[PRIVACY](../PRIVACY.md)。验证按实际结构变更选择既有 schema/Repository 测试与必要保留数据安装；本轮只建文档，不迁移或清数据。
+
+## 2.1.1 待办排序兼容
+
+在 `upcpocket-todo.db` 中保留 v1 → v2 的可空截止迁移。v2 → v3 新增按任务 ID 存重要程度和手动位次的 `todo_task_order`，以及存排序模式和下一个位次的 `todo_order_state`。旧任务默认普通，排序模式默认日期。两条升级路径共用原任务表，保留 ID、内容、完成时间、截止与提醒字段。 [TodoDatabase](../../feature/todo/src/main/kotlin/com/upcpocket/app/todo/data/TodoDatabase.kt)
+
+模式切换、纯重要程度修改和手动换位只写排序记录。手动换位在一个事务内完成，任务的提醒时刻、发送状态与 `revision` 保持原值。删除撤销快照携带任务和排序记录，恢复时同时写回。 [待办数据入口](../../feature/todo/src/main/kotlin/com/upcpocket/app/todo/data/TodoRepository.kt) · [2.1.1 验证](../design/2.1.1-update-plan.md#已合入的改动)
+
+## 2.1.1 个人日程兼容
+
+`upcpocket-todo.db` 的 v3 → v4 追加 `personal_schedules` 与时间索引。已发布的 v2 和历史 v1 继续沿原迁移链升级。旧任务的 ID、完成状态、截止、提醒、`revision` 和已有排序记录在迁移后保留。
+
+个人日程用独立 ID 和版本保存标题、起止时点、可选地点及备注。表单按上海时间编辑，窗口按各视图的日期和时区求时段交集。账号清理保留本机日程。 [TodoDatabase](../../feature/todo/src/main/kotlin/com/upcpocket/app/todo/data/TodoDatabase.kt) · [2.1.1 计划](../design/2.1.1-update-plan.md#个人日程与今日安排)
+
+## 2.1.1 成绩快照
+
+`feature:grades` 将账号归属、学期索引、成功查询的学期明细和成功时间写入 `noBackupFilesDir/grades/` 下的版本化 Keystore 加密文件。完整空学期也可保存。部分学期查询失败时，快照记录失败状态，并沿用失败学期上一份完整结果及其时间。文件无法保存时，本次结果可在当前进程查看，页面提示重开后会读取上次保存的快照。统计和筛选由当前已加载的成绩在应用内派生。 [成绩存储](../../feature/grades/src/main/kotlin/com/upcpocket/app/grades/GradesFiles.kt)
