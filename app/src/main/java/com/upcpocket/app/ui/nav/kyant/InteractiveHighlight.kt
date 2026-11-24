@@ -76,6 +76,8 @@ half4 main(float2 coord) {
             null
         }
 
+    private val shaderBrush = shader?.let(::ShaderBrush)
+
     val modifier: Modifier =
         Modifier.drawWithContent {
             val progress = pressProgressAnimation.value
@@ -96,10 +98,13 @@ half4 main(float2 coord) {
                             position.y.fastCoerceIn(0f, size.height)
                         )
                     }
-                    drawRect(
-                        ShaderBrush(shader),
-                        blendMode = BlendMode.Plus
-                    )
+                    val brush = shaderBrush
+                    if (brush != null) {
+                        drawRect(
+                            brush,
+                            blendMode = BlendMode.Plus
+                        )
+                    }
                 } else {
                     drawRect(
                         Color.White.copy(0.25f * progress),

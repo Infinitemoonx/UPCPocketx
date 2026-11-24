@@ -133,7 +133,10 @@ fun HomeScreen(
     onModuleOrderChange: (List<HomeModuleId>) -> Unit = {},
 ) {
     val context = LocalContext.current
-    val today = rememberCampusDate()
+    var today by remember { mutableStateOf(LocalDate.now(CAMPUS_ZONE)) }
+    CampusDateEffect { nextDate ->
+        if (today != nextDate) today = nextDate
+    }
     val dockClearance = LocalDockClearance.current
     val scrollState = rememberScrollState()
     val dateLabel = remember(today) { today.format(HOME_DATE_FORMATTER) }
@@ -331,6 +334,7 @@ fun HomeScreen(
 }
 
 @Composable
+<<<<<<< Updated upstream
 private fun rememberCampusDate(): LocalDate {
     var today by remember { mutableStateOf(LocalDate.now(CAMPUS_ZONE)) }
     LaunchedEffect(Unit) {
@@ -339,9 +343,26 @@ private fun rememberCampusDate(): LocalDate {
             val nextDate = now.toLocalDate().plusDays(1).atStartOfDay(CAMPUS_ZONE)
             delay(Duration.between(now, nextDate).toMillis().coerceAtLeast(1L))
             today = LocalDate.now(CAMPUS_ZONE)
+=======
+private fun CampusDateEffect(onDateChanged: (LocalDate) -> Unit) {
+    // 独立隔离 LocalPluginPageActive 读取，避免切 Tab 翻转 active 时触发整页 HomeScreen 重组。
+    val pageActive = LocalPluginPageActive.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+
+    // 只在首页可见且应用处于前台时计时。回到首页或回前台会重启循环，
+    // 用同一个 now 写入日期并计算下一个上海午夜，避免沿用调整系统时间前的旧延时。
+    LaunchedEffect(pageActive, lifecycle) {
+        if (!pageActive) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = ZonedDateTime.now(CAMPUS_ZONE)
+                onDateChanged(now.toLocalDate())
+                val nextDate = now.toLocalDate().plusDays(1).atStartOfDay(CAMPUS_ZONE)
+                delay(Duration.between(now, nextDate).toMillis().coerceAtLeast(1L))
+            }
+>>>>>>> Stashed changes
         }
     }
-    return today
 }
 
 @Composable

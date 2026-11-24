@@ -45,6 +45,8 @@ internal val LocalLiquidBottomTabInteractive =
 internal val LocalLiquidBottomTabSelectedColorFilter =
     staticCompositionLocalOf<() -> ColorFilter?> { { null } }
 
+private val TabCapsuleShape = Capsule()
+
 /**
  * A single equal-width tab. The host supplies its accessible label through text or [modifier].
  * The hidden refraction copy is visual-only and never adds a second click/focus target.
@@ -71,7 +73,7 @@ fun RowScope.LiquidBottomTab(
     }
     Column(
         modifier
-            .clip(Capsule())
+            .clip(TabCapsuleShape)
             .then(interactionModifier)
             .fillMaxHeight()
             .weight(1f)

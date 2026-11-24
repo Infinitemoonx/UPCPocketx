@@ -131,16 +131,20 @@ class DampedDragAnimation(
         }
     }
 
-    fun animateToValue(value: Float) {
+    fun animateToValue(value: Float, withPressEffect: Boolean = true) {
         animationScope.launch {
             mutatorMutex.mutate {
-                press()
+                if (withPressEffect) {
+                    press()
+                }
                 val targetValue = value.coerceIn(valueRange)
                 launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) }
                 if (velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 }
-                release()
+                if (withPressEffect) {
+                    release()
+                }
             }
         }
     }

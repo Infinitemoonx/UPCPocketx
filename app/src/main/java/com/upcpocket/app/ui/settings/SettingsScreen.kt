@@ -46,6 +46,7 @@ import com.upcpocket.app.plugin.ui.PluginSectionHost
 import com.upcpocket.app.ui.components.CampusFilterChip
 import com.upcpocket.app.ui.components.CampusSwitch
 import com.upcpocket.app.ui.components.GlassCard
+import com.upcpocket.app.ui.components.GlassNestedSurface
 import com.upcpocket.app.ui.components.IconBadge
 import com.upcpocket.app.ui.components.SectionHeader
 
@@ -88,49 +89,90 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AccountCard(
-                state = accountState,
-                onClick = onOpenAccount,
-            )
-
-            SectionHeader(
-                title = "校园",
-                modifier = Modifier.padding(top = 14.dp, bottom = 0.dp),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PreferredCampusCard(
-                    preferredCampus = preferredCampus,
-                    onChange = onPreferredCampusChange,
+        // 设置页堆叠多张卡片，统一使用嵌套轻量玻璃避免与主页转场时并发执行多路 AGSL lens 折射。
+        GlassNestedSurface {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AccountCard(
+                    state = accountState,
+                    onClick = onOpenAccount,
                 )
-                schoolSections.forEach { section ->
-                    androidx.compose.runtime.key(section.entryId) {
-                        section.content(sectionHost)
+
+                SectionHeader(
+                    title = "校园",
+                    modifier = Modifier.padding(top = 14.dp, bottom = 0.dp),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PreferredCampusCard(
+                        preferredCampus = preferredCampus,
+                        onChange = onPreferredCampusChange,
+                    )
+                    schoolSections.forEach { section ->
+                        androidx.compose.runtime.key(section.entryId) {
+                            section.content(sectionHost)
+                        }
                     }
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        Column {
+                            SettingsNavigationRow(
+                                title = "桌面组件",
+                                icon = Icons.Outlined.Widgets,
+                                onClick = onOpenWidgets,
+                            )
+                            SettingsDivider()
+                            SettingsNavigationRow(
+                                title = "校园官方网页",
+                                icon = Icons.Outlined.Public,
+                                onClick = onOpenOfficialWeb,
+                            )
+                        }
+                    }
+                }
+
+                SectionHeader(
+                    title = "应用",
+                    modifier = Modifier.padding(top = 14.dp, bottom = 0.dp),
+                )
+                if (showTodoHostPlacement) {
+                    TodoHostPlacementCard(
+                        todoHostPlacement = todoHostPlacement,
+                        onChange = onTodoHostPlacementChange,
+                    )
+                }
+                ModuleReorderCard(
+                    moduleReorderEnabled = moduleReorderEnabled,
+                    onChange = onModuleReorderEnabledChange,
+                )
+                GlassCard(Modifier.fillMaxWidth()) {
+                    SettingsNavigationRow(
+                        title = "首页纪念日",
+                        icon = Icons.Outlined.CalendarMonth,
+                        onClick = onOpenHomeAnniversary,
+                    )
                 }
                 GlassCard(Modifier.fillMaxWidth()) {
                     Column {
                         SettingsNavigationRow(
-                            title = "桌面组件",
-                            icon = Icons.Outlined.Widgets,
-                            onClick = onOpenWidgets,
+                            title = "外观",
+                            icon = Icons.Filled.Palette,
+                            onClick = onOpenAppearance,
                         )
                         SettingsDivider()
                         SettingsNavigationRow(
-                            title = "校园官方网页",
-                            icon = Icons.Outlined.Public,
-                            onClick = onOpenOfficialWeb,
+                            title = "关于 UPC Pocket",
+                            icon = Icons.Filled.Info,
+                            onClick = onOpenAbout,
                         )
                     }
                 }
             }
+<<<<<<< Updated upstream
 
             SectionHeader(
                 title = "应用",
@@ -161,6 +203,8 @@ fun SettingsScreen(
                     )
                 }
             }
+=======
+>>>>>>> Stashed changes
         }
     }
 }

@@ -119,31 +119,14 @@ fun FocusScreen(
     }
     val vm: FocusViewModel = viewModel(factory = factory)
     val ui by vm.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val active = LocalPluginPageActive.current
     val dockClearance = LocalDockClearance.current
 
-    var permissionAsked by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var showManual by remember { mutableStateOf(false) }
     var showNewTag by remember { mutableStateOf(false) }
     var showManageTags by remember { mutableStateOf(false) }
 
-    // Android 13+ 的通知权限。不给也能计时（时间用墙钟算），只是看不到常驻通知。
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { }
-    LaunchedEffect(active) {
-        if (!active || permissionAsked) return@LaunchedEffect
-        permissionAsked = true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
+    FocusNotificationPermissionEffect()
 
     Scaffold(
         containerColor = com.upcpocket.app.ui.theme.appScaffoldContainerColor(),
@@ -254,6 +237,30 @@ fun FocusScreen(
                 showManual = false
             },
         )
+    }
+}
+
+@Composable
+private fun FocusNotificationPermissionEffect() {
+    val context = LocalContext.current
+    val active = LocalPluginPageActive.current
+    var permissionAsked by remember { mutableStateOf(false) }
+
+    // Android 13+ 的通知权限。不给也能计时（时间用墙钟算），只是看不到常驻通知。
+    // 单独隔离 LocalPluginPageActive 读取，避免切 Tab 翻转 active 时触发整页重组。
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { }
+    LaunchedEffect(active) {
+        if (!active || permissionAsked) return@LaunchedEffect
+        permissionAsked = true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 }
 

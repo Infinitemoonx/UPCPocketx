@@ -20,7 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.upcpocket.app.core.AppGraph
-import com.upcpocket.app.data.prefs.UiPrefs
+import com.upcpocket.app.data.prefs.ThemePrefs
 import com.upcpocket.app.todo.TodoLaunchContract
 import com.upcpocket.app.ui.components.GlassEnvironment
 import com.upcpocket.app.ui.nav.AppNav
@@ -65,9 +65,9 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            // 界面风格、配色、自定义背景与深浅色由同一份全局偏好驱动，保存后立即生效。
-            val prefs by AppGraph.uiPrefsStore.flow
-                .collectAsStateWithLifecycle(initialValue = UiPrefs())
+            // 仅订阅根节点主题与共享背景所需的最小切片，避免无关设置变更引发整树重组。
+            val prefs by AppGraph.uiPrefsStore.themeFlow
+                .collectAsStateWithLifecycle(initialValue = ThemePrefs())
             // 私有 JPEG 是背景图唯一事实来源：导入/清除成功由存储层递增
             // revision 并通知此处重新读盘，页面取消不改变文件与展示的对应关系。
             val backgroundRevision by AppGraph.customBackgroundStore.revision

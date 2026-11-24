@@ -19,8 +19,11 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+<<<<<<< Updated upstream
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+=======
+>>>>>>> Stashed changes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -58,13 +61,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+<<<<<<< Updated upstream
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+=======
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+>>>>>>> Stashed changes
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+<<<<<<< Updated upstream
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -76,21 +86,37 @@ import androidx.compose.ui.draw.drawWithContent
 =======
 import androidx.compose.ui.draw.clip
 >>>>>>> Stashed changes
+=======
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+>>>>>>> Stashed changes
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 =======
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.lerp
+>>>>>>> Stashed changes
+=======
 >>>>>>> Stashed changes
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+<<<<<<< Updated upstream
 import androidx.compose.ui.layout.layout
+=======
+import androidx.compose.ui.layout.onSizeChanged
+>>>>>>> Stashed changes
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -98,6 +124,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -176,7 +203,12 @@ private const val SECONDARY_POP_EXIT_MS = 180
  * 上游 ZZUPocket AppNav 的悬浮 dock 为滚动内容预留的底座余量（56 + 上下 8 + 16）。
  * 这里再叠加系统 navigationBars inset，由宿主统一注入一级页。
  */
+<<<<<<< Updated upstream
 internal val DOCK_CLEARANCE = 88.dp
+=======
+private val DOCK_CLEARANCE = 88.dp
+private val DockShape = RoundedCornerShape(28.dp)
+>>>>>>> Stashed changes
 
 private val hostHome = Destination(
     route = AppRoutes.HOME,
@@ -210,6 +242,7 @@ fun AppNav(
     onTodoConsumed: () -> Unit = {},
 ) {
     val navController = rememberNavController()
+<<<<<<< Updated upstream
     val backStackEntryState = navController.currentBackStackEntryAsState()
     val onMainState = remember(backStackEntryState) {
         derivedStateOf {
@@ -219,6 +252,34 @@ fun AppNav(
     }
     val pluginUi = AppGraph.ui
     val todoStore = AppGraph.todoStoreOrNull
+=======
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val onMain = currentRoute == null || currentRoute == MAIN_ROUTE
+    val pluginUi = AppGraph.ui
+    val todoStore = AppGraph.todoStoreOrNull
+    val personalScheduleStore = AppGraph.personalScheduleStoreOrNull
+    // 日程编辑请求跨配置变更与进程重建保存；同一时刻只保留一个请求，
+    // 新建与按 ID 编辑互斥，避免同时叠两个表单。
+    var agendaRequest by rememberSaveable { mutableStateOf<AgendaEditorRequest?>(null) }
+    val personalAgenda = rememberTimetablePersonalAgenda(
+        store = personalScheduleStore,
+        openCreate = { date ->
+            agendaRequest = AgendaEditorRequest.Add(date = date, zone = TIMETABLE_ZONE)
+        },
+        openEdit = { id ->
+            agendaRequest = AgendaEditorRequest.EditSchedule(id)
+        },
+    )
+    // 课表插件缺失时首页仍以本机日程提供「今日安排」；课表模块位置保持不变。
+    val personalAgendaHome: (@Composable () -> Unit)? = remember(personalAgenda) {
+        if (personalAgenda == null) {
+            null
+        } else {
+            { TimetablePersonalAgendaTodayCard(agenda = personalAgenda) }
+        }
+    }
+>>>>>>> Stashed changes
     val storedPrefs: UiPrefs? by AppGraph.uiPrefsStore.flow
         .collectAsStateWithLifecycle(initialValue = null)
     val prefs = storedPrefs ?: UiPrefs()
@@ -246,7 +307,10 @@ fun AppNav(
         Box(Modifier.fillMaxSize().background(appScaffoldContainerColor()))
         return
     }
+<<<<<<< Updated upstream
     // 首页由宿主固定在最左，服务广场排在课表之后；插件 tab 按各自 order 排序合并。
+=======
+>>>>>>> Stashed changes
     val destinations = remember(pluginUi, todoHost.embedTodo) {
         val pluginDestinations = visiblePluginTabs(pluginUi.bottomNav, todoHost.embedTodo)
             .map { tab ->
@@ -259,6 +323,10 @@ fun AppNav(
                     page = pluginUi.page(tab.route),
                 )
             }.sortedWith(compareBy({ it.order }, { it.route }))
+<<<<<<< Updated upstream
+=======
+        // 首页由宿主固定在最左，服务广场排在课表之后；插件 tab 按各自 order 排序合并。
+>>>>>>> Stashed changes
         listOf(hostHome) +
             (pluginDestinations + hostServices).sortedWith(compareBy({ it.order }, { it.route }))
     }
@@ -274,7 +342,11 @@ fun AppNav(
     val homeTodoSections = remember(pluginUi) {
         pluginUi.sectionsFor(UiSurface.HOME_TODO)
     }
+<<<<<<< Updated upstream
     val schoolSections = remember(pluginUi) {
+=======
+    val moreSchoolSections = remember(pluginUi) {
+>>>>>>> Stashed changes
         pluginUi.sectionsFor(UiSurface.MORE_SCHOOL)
     }
     val destinationRoutes = remember(destinations) { destinations.map { it.route } }
@@ -320,10 +392,17 @@ fun AppNav(
     val tabSwitch = remember { arrayOfNulls<Job>(1) }
 
     val density = LocalDensity.current
+<<<<<<< Updated upstream
     val imeInsets = WindowInsets.ime
     val imeVisibleState = remember(imeInsets, density) {
         derivedStateOf { imeInsets.getBottom(density) > 0 }
     }
+=======
+    val imeVisible = WindowInsets.ime.getBottom(density) > 0
+    val navigationBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // 一级页底部余量仅随输入法显隐变化，不随进出设置等二级页归零，避免转场期四页重排。
+    val mainDockClearance = if (!imeVisible) DOCK_CLEARANCE + navigationBottom else 0.dp
+>>>>>>> Stashed changes
 
     /**
      * 四个一级页只由一个 PagerState 表示；不把 tab 压进 NavController。
@@ -474,6 +553,7 @@ fun AppNav(
     }
 
     val homePageIndex = pageIndexForRoute(destinationRoutes, AppRoutes.HOME).coerceAtLeast(0)
+<<<<<<< Updated upstream
     // 使用 derivedStateOf 隔离高频滚动偏移与路由状态，避免 Pager 切页或二级页间跳转触发整棵 AppNav 重组。
     val backToHomeEnabled by remember(onMainState, pagerState, homePageIndex) {
         derivedStateOf {
@@ -490,9 +570,61 @@ fun AppNav(
                 page = homePageIndex,
                 animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
             )
+=======
+    val onBackToHome: () -> Unit = remember(pagerState, homePageIndex, scope) {
+        {
+            tabSwitch[0]?.cancel()
+            tabSwitch[0] = scope.launch {
+                pagerState.animateScrollToPage(
+                    page = homePageIndex,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+                )
+            }
+>>>>>>> Stashed changes
+        }
+    }
+    BackToHomeHandler(
+        onMain = onMain,
+        pagerState = pagerState,
+        homePageIndex = homePageIndex,
+        onBackToHome = onBackToHome,
+    )
+
+<<<<<<< Updated upstream
+=======
+    // 长按拖动完成后只写回顺序；是否允许拖动以 UiPrefsStore 内的开关为准，
+    // 关闭时界面仍按保存顺序渲染。
+    val onHomeModuleOrderChange: (List<HomeModuleId>) -> Unit = remember(scope) {
+        { newOrder ->
+            scope.launch { AppGraph.uiPrefsStore.setHomeModuleOrder(newOrder) }
+        }
+    }
+    val onTimetableModuleOrderChange: (List<TimetableModuleId>) -> Unit = remember(scope) {
+        { newOrder ->
+            scope.launch { AppGraph.uiPrefsStore.setTimetableModuleOrder(newOrder) }
+        }
+    }
+    val onOpenSettingsClick = remember(navController) { { openSettings() } }
+    val onOpenOfficialWebClick = remember(navController) {
+        { navController.navigate(AppRoutes.OFFICIAL_WEB) }
+    }
+    val onOpenLearningPlatformsClick = remember(navController) {
+        {
+            navController.navigate(AppRoutes.LEARNING_PLATFORMS) {
+                launchSingleTop = true
+            }
+        }
+    }
+    val onOpenServicesClick = remember(destinationRoutes, pagerState, navController, scope) {
+        { switchTab(AppRoutes.SERVICES) }
+    }
+    val onTogglePinClick: (String) -> Unit = remember(scope) {
+        { entryId ->
+            scope.launch { AppGraph.uiPrefsStore.togglePinnedService(entryId) }
         }
     }
 
+>>>>>>> Stashed changes
     val dockDark = when (prefs.darkMode) {
         DarkMode.DARK -> true
         DarkMode.LIGHT -> false
@@ -501,6 +633,7 @@ fun AppNav(
     val glass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
     // 光学底栏只在 API 33+ 启用；31–32 保留现有 Material 3 底栏。
     val opticalDock = glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+<<<<<<< Updated upstream
     val dockBackdrop = if (opticalDock) glassThemeBackdrop() else null
     val rootContainerColor = appScaffoldContainerColor()
     val dockAnimation: AnimationSpec<Float> = remember(opticalDock) {
@@ -557,12 +690,80 @@ fun AppNav(
                                 !pagerState.isScrollInProgress
                         }
                     }
+=======
+    val drawDock = !imeVisible && !isGlassSheetVisible()
+    val dockBackdrop = if (drawDock && opticalDock) glassThemeBackdrop() else null
+    val rootContainerColor = appScaffoldContainerColor()
+    val onMainState = rememberUpdatedState(onMain)
+    val mainAlphaState = animateFloatAsState(
+        targetValue = if (onMain) 1f else 0f,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "main_layer_alpha",
+    )
+    // 冷启动首帧仅组合当前页，首帧提交后再渐进放开其余一级页，兼顾冷启动与无重建切页。
+    val targetBeyondCount = destinations.lastIndex.coerceAtLeast(0)
+    var beyondViewportPageCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(targetBeyondCount) {
+        if (beyondViewportPageCount < targetBeyondCount) {
+            withFrameNanos { }
+            beyondViewportPageCount = targetBeyondCount
+        } else if (beyondViewportPageCount > targetBeyondCount) {
+            beyondViewportPageCount = targetBeyondCount
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(rootContainerColor),
+    ) {
+        // 一级页与悬浮底栏常驻于底层，避免从设置等二级页返回时单帧销毁重建四页与底栏；
+        // mainAlphaState 仅在 Draw 阶段读取，隐藏态跳过 drawContent() 避免后台执行玻璃着色器。
+        CompositionLocalProvider(LocalDockClearance provides mainDockClearance) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (mainAlphaState.value > 0.001f) {
+                            drawContent()
+                        }
+                    }
+                    .graphicsLayer {
+                        alpha = mainAlphaState.value
+                    }
+                    .then(if (onMain) Modifier else Modifier.clearAndSetSemantics { }),
+            ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    // 全部一级页保留状态；活动页由 LocalPluginPageActive 控制自动查询/
+                    // 权限/通知消费，预加载不会触发学校登录或刷新。
+                    beyondViewportPageCount = beyondViewportPageCount,
+                    userScrollEnabled = onMain && !imeVisible,
+                    overscrollEffect = null,
+                    key = { destinations[it].route },
+                ) { page ->
+                    val active by remember(pagerState, page) {
+                        derivedStateOf {
+                            onMainState.value &&
+                                pagerState.currentPage == page &&
+                                !pagerState.isScrollInProgress
+                        }
+                    }
+>>>>>>> Stashed changes
                     val pageModifier = if (active) {
                         Modifier.fillMaxSize()
                     } else {
                         Modifier.fillMaxSize().clearAndSetSemantics { }
                     }
+<<<<<<< Updated upstream
                     CompositionLocalProvider(LocalPluginPageActive provides active) {
+=======
+                    CompositionLocalProvider(
+                        LocalPluginPageActive provides active,
+                        LocalTimetablePersonalAgenda provides personalAgenda,
+                    ) {
+>>>>>>> Stashed changes
                         Box(pageModifier) {
                             val destination = destinations.getOrNull(page)
                             when (destination?.route) {
@@ -572,6 +773,7 @@ fun AppNav(
                                     cardSections = homeCardSections,
                                     todoSections = homeTodoSections,
                                     sectionHost = sectionHost,
+<<<<<<< Updated upstream
                                     onOpenRoute = onOpenRoute,
                                     onOpenSettings = onOpenSettings,
                                     onOpenOfficialWeb = onOpenOfficialWeb,
@@ -581,22 +783,48 @@ fun AppNav(
                                     moduleOrder = prefs.homeModuleOrder,
                                     reorderEnabled = prefs.moduleReorderEnabled,
                                     onModuleOrderChange = onHomeModuleOrderChange,
+=======
+                                    onOpenRoute = pageHost::open,
+                                    onOpenSettings = onOpenSettingsClick,
+                                    onOpenOfficialWeb = onOpenOfficialWebClick,
+                                    pinnedServiceIds = prefs.pinnedServiceIds,
+                                    onOpenServices = onOpenServicesClick,
+                                    onOpenLearningPlatforms = onOpenLearningPlatformsClick,
+                                    moduleOrder = prefs.homeModuleOrder,
+                                    reorderEnabled = prefs.moduleReorderEnabled,
+                                    onModuleOrderChange = onHomeModuleOrderChange,
+                                    personalAgendaHome = personalAgendaHome,
+                                    homeAnniversary = prefs.homeAnniversary,
+>>>>>>> Stashed changes
                                 )
                                 AppRoutes.SERVICES -> ServicesScreen(
                                     entries = allServiceEntries,
                                     pinnedServiceIds = prefs.pinnedServiceIds,
                                     preferredCampus = preferredCampus,
+<<<<<<< Updated upstream
                                     onTogglePin = onTogglePin,
                                     onOpenRoute = onOpenRoute,
                                     onOpenOfficialWeb = onOpenOfficialWeb,
                                     onOpenLearningPlatforms = onOpenLearningPlatforms,
+=======
+                                    onTogglePin = onTogglePinClick,
+                                    onOpenRoute = pageHost::open,
+                                    onOpenOfficialWeb = onOpenOfficialWebClick,
+                                    onOpenLearningPlatforms = onOpenLearningPlatformsClick,
+>>>>>>> Stashed changes
                                 )
                                 else -> {
                                     val pageContent = destination?.page
                                     val slot = todoScheduleSlot
                                     when {
                                         destination == null || pageContent == null -> Unit
+<<<<<<< Updated upstream
                                         // 课表页按本机排序偏好组合日程待办槽位与周课表主体。
+=======
+                                        // 课表页始终注入本机排序偏好；日程槽位仅在
+                                        // 待办确实合入课表页时提供，避免把无槽位的
+                                        // 日程模块渲染成空白。
+>>>>>>> Stashed changes
                                         destination.route == TIMETABLE_ROUTE.value -> {
                                             val timetableLayout = remember(
                                                 prefs.timetableModuleOrder,
@@ -642,6 +870,7 @@ fun AppNav(
                     }
                 }
 
+<<<<<<< Updated upstream
                 // 底栏随一级页常驻在 NavHost 下方：切去二级页时不销毁 LiquidBottomTabs /
                 // LayerBackdrop / RuntimeShader，一级页内弹输入法或玻璃弹层时仅取消放置以释放命中区。
                 val showDock = !mainImeVisibleState.value &&
@@ -653,6 +882,79 @@ fun AppNav(
                         .layout { measurable, constraints ->
                             if (!showDock) {
                                 layout(0, 0) {}
+=======
+                if (drawDock) {
+                    val dockAnimation: AnimationSpec<Float> = remember(opticalDock) {
+                        if (opticalDock) {
+                            spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMedium)
+                        } else {
+                            tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                        }
+                    }
+                    val selectTab: (Int) -> Unit = remember(destinations, dockAnimation, destinationRoutes, pagerState, navController, scope) {
+                        { index ->
+                            destinations.getOrNull(index)?.let { switchTab(it.route, dockAnimation) }
+                        }
+                    }
+                    if (dockBackdrop != null) {
+                        KyantDock(
+                            destinations = destinations,
+                            pagerState = pagerState,
+                            backdrop = dockBackdrop,
+                            dockDark = dockDark,
+                            onSelect = selectTab,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    } else {
+                        FloatingDock(
+                            destinations = destinations,
+                            pagerState = pagerState,
+                            dockDark = dockDark,
+                            onSelect = selectTab,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 二级页打开时拦截任何未消费的点击，防止穿透到下层常驻一级页。
+        if (!onMain) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { } },
+            )
+        }
+
+        CompositionLocalProvider(LocalDockClearance provides 0.dp) {
+            NavHost(
+                navController = navController,
+                startDestination = MAIN_ROUTE,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = { fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)) },
+                exitTransition = { fadeOut(tween(durationMillis = 150, easing = FastOutSlowInEasing)) },
+                popEnterTransition = { fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)) },
+                popExitTransition = { fadeOut(tween(durationMillis = 160, easing = FastOutSlowInEasing)) },
+            ) {
+                composable(MAIN_ROUTE) {
+                    // 一级页与底栏由外层常驻容器渲染，此占位保持 NavController 返回栈契约。
+                }
+                pluginUi.pages
+                    .filterNot { it.routeId.value in tabRoutes }
+                    .forEach { page ->
+                        composable(page.routeId.value) {
+                            if (page.routeId == TODO_ROUTE) {
+                                // 合页后的完整待办列表是二级页，顶栏提供明确返回；
+                                // 独立 tab 场景不会进入此分支。
+                                CompositionLocalProvider(
+                                    LocalTodoListBack provides {
+                                        navController.popBackStack()
+                                    },
+                                ) {
+                                    page.content(pageHost)
+                                }
+>>>>>>> Stashed changes
                             } else {
                                 val placeable = measurable.measure(constraints)
                                 layout(placeable.width, placeable.height) {
@@ -703,6 +1005,7 @@ fun AppNav(
                             page.content(pageHost)
                         }
                     }
+<<<<<<< Updated upstream
                 }
             composable(AppRoutes.SETTINGS) {
                 val accountState by AppGraph.account.state.collectAsStateWithLifecycle()
@@ -713,6 +1016,16 @@ fun AppNav(
                     preferredCampus = preferredCampus,
                     onPreferredCampusChange = remember(scope) {
                         { campus ->
+=======
+                composable(AppRoutes.SETTINGS) {
+                    val accountState by AppGraph.account.state.collectAsStateWithLifecycle()
+                    SettingsScreen(
+                        accountState = accountState,
+                        schoolSections = moreSchoolSections,
+                        sectionHost = sectionHost,
+                        preferredCampus = preferredCampus,
+                        onPreferredCampusChange = { campus ->
+>>>>>>> Stashed changes
                             scope.launch { AppGraph.uiPrefsStore.setPreferredCampus(campus) }
                         }
                     },
@@ -723,6 +1036,7 @@ fun AppNav(
                             scope.launch {
                                 AppGraph.uiPrefsStore.setTodoHostPlacement(placement)
                             }
+<<<<<<< Updated upstream
                         }
                     },
                     moduleReorderEnabled = storedPrefs?.moduleReorderEnabled,
@@ -935,8 +1249,103 @@ private fun PersistentMainLayer(
                 ),
         ) {
             content(onMainState, mainImeVisibleState)
+=======
+                        },
+                        moduleReorderEnabled = storedPrefs?.moduleReorderEnabled,
+                        onModuleReorderEnabledChange = { enabled ->
+                            scope.launch { AppGraph.uiPrefsStore.setModuleReorderEnabled(enabled) }
+                        },
+                        onOpenHomeAnniversary = {
+                            navController.navigate(AppRoutes.HOME_ANNIVERSARY) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onBack = { navController.popBackStack() },
+                        onOpenAccount = { navController.navigate(AppRoutes.ACCOUNT) },
+                        onOpenAppearance = { navController.navigate(AppRoutes.APPEARANCE) },
+                        onOpenWidgets = { navController.navigate(AppRoutes.WIDGETS) },
+                        onOpenOfficialWeb = { navController.navigate(AppRoutes.OFFICIAL_WEB) },
+                        onOpenAbout = { navController.navigate(AppRoutes.ABOUT) },
+                    )
+                }
+                composable(AppRoutes.ACCOUNT) {
+                    val legacyCardStudentId by AppGraph.cardInputRepository.studentId
+                        .collectAsStateWithLifecycle(initialValue = "")
+                    SchoolAccountScreen(
+                        accounts = AppGraph.account,
+                        onBack = { navController.popBackStack() },
+                        legacyStudentIdHint = legacyCardStudentId.takeIf { it.isNotBlank() },
+                    )
+                }
+                composable(AppRoutes.APPEARANCE) {
+                    AppearanceScreen(onBack = { navController.popBackStack() })
+                }
+                composable(AppRoutes.HOME_ANNIVERSARY) { entry ->
+                    HomeAnniversaryScreen(
+                        settings = storedPrefs?.homeAnniversary,
+                        onSave = { AppGraph.uiPrefsStore.saveHomeAnniversary(it) },
+                        // 保存期间用户可能已返回；旧路由退场组合里的迟到成功回调
+                        // 只能关闭它自己，不能把当前设置页一并弹走。
+                        onBack = {
+                            if (navController.currentBackStackEntry === entry) {
+                                navController.popBackStack()
+                            }
+                        },
+                    )
+                }
+                composable(AppRoutes.WIDGETS) {
+                    WidgetSettingsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(AppRoutes.OFFICIAL_WEB) {
+                    OfficialWebScreen(onBack = { navController.popBackStack() })
+                }
+                composable(AppRoutes.LEARNING_PLATFORMS) {
+                    LearningPlatformsScreen(onBack = { navController.popBackStack() })
+                }
+                composable(AppRoutes.ABOUT) {
+                    AboutScreen(onBack = { navController.popBackStack() })
+                }
+            }
+        }
+
+        // 课表日期入口、周网格日期和周课表卡片都只提交编辑请求；表单、校验
+        // 与写入统一由待办插件的宿主处理。
+        val pendingAgendaRequest = agendaRequest
+        if (pendingAgendaRequest != null && todoStore != null && personalScheduleStore != null) {
+            AgendaEditorHost(
+                todoStore = todoStore,
+                personalScheduleStore = personalScheduleStore,
+                request = pendingAgendaRequest,
+                onDismiss = {
+                    // 按引用判断：旧面板异步完成不能清掉之后重新打开的同日/同 ID
+                    // 请求，只有仍是同一请求实例时才关闭。
+                    if (agendaRequest === pendingAgendaRequest) {
+                        agendaRequest = null
+                    }
+                },
+            )
+>>>>>>> Stashed changes
         }
     }
+}
+
+@Composable
+private fun BackToHomeHandler(
+    onMain: Boolean,
+    pagerState: PagerState,
+    homePageIndex: Int,
+    onBackToHome: () -> Unit,
+) {
+    val onMainState = rememberUpdatedState(onMain)
+    val enabled by remember(pagerState, homePageIndex) {
+        derivedStateOf {
+            onMainState.value && (
+                pagerState.currentPage != homePageIndex ||
+                    pagerState.currentPageOffsetFraction != 0f
+                )
+        }
+    }
+    BackHandler(enabled = enabled, onBack = onBackToHome)
 }
 
 @Composable
@@ -948,15 +1357,22 @@ private fun KyantDock(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+<<<<<<< Updated upstream
     val targetPage = remember(pagerState) { { pagerState.targetPage } }
     val selectedIndex by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
     val selectTab = remember(pagerState, onSelect) {
         { index: Int ->
+=======
+    val targetPageProvider = remember(pagerState) { { pagerState.targetPage } }
+    val selectedPage by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
+    val selectTab: (Int) -> Unit = remember(pagerState, onSelect) {
+        { index ->
+>>>>>>> Stashed changes
             if (index != pagerState.targetPage) onSelect(index)
         }
     }
     LiquidBottomTabs(
-        selectedIndex = targetPage,
+        selectedIndex = targetPageProvider,
         onTabSelected = selectTab,
         backdrop = backdrop,
         tabsCount = destinations.size,
@@ -968,7 +1384,11 @@ private fun KyantDock(
             .testTag("floating_dock"),
     ) {
         destinations.forEachIndexed { index, destination ->
+<<<<<<< Updated upstream
             val selected = selectedIndex == index
+=======
+            val selected = selectedPage == index
+>>>>>>> Stashed changes
             LiquidBottomTab(
                 selected = selected,
                 onClick = { selectTab(index) },
@@ -1080,7 +1500,10 @@ private fun FloatingDock(
     val glass = LocalUiStyle.current == UiStyle.LIQUID_GLASS &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val scheme = MaterialTheme.colorScheme
+<<<<<<< Updated upstream
     val dockShape = remember { RoundedCornerShape(28.dp) }
+=======
+>>>>>>> Stashed changes
     val dockColor = when {
         glass -> scheme.surfaceContainerHigh.copy(alpha = if (dockDark) 0.90f else 0.88f)
         dockDark -> scheme.surface
@@ -1103,6 +1526,7 @@ private fun FloatingDock(
     } else Modifier
     val tabIndication = if (glass) null else LocalIndication.current
     val lastIndex = destinations.lastIndex
+<<<<<<< Updated upstream
     val dockBorder = if (glass) {
         glassBorder(1.2.dp)
     } else {
@@ -1128,6 +1552,30 @@ private fun FloatingDock(
         tonalElevation = dockElevation,
         shadowElevation = 0.dp,
         border = dockBorder,
+=======
+    val selectedIndex by remember(pagerState) { derivedStateOf { pagerState.targetPage } }
+    val outlineVariant = scheme.outlineVariant
+    val materialBorder = remember(outlineVariant) {
+        BorderStroke(
+            0.5.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.25f),
+                    outlineVariant.copy(alpha = 0.6f),
+                    outlineVariant.copy(alpha = 0.6f),
+                ),
+            ),
+        )
+    }
+    var dockWidthPx by remember { mutableFloatStateOf(0f) }
+
+    Surface(
+        shape = DockShape,
+        color = dockColor,
+        tonalElevation = dockElevation,
+        shadowElevation = 0.dp,
+        border = if (glass) glassBorder(1.2.dp) else materialBorder,
+>>>>>>> Stashed changes
         modifier = modifier
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 8.dp)
@@ -1136,11 +1584,12 @@ private fun FloatingDock(
             .pointerInput(Unit) { detectTapGestures { } }
             .shadow(
                 elevation = dockElevation,
-                shape = dockShape,
+                shape = DockShape,
                 clip = false,
             )
             .testTag("floating_dock"),
     ) {
+<<<<<<< Updated upstream
         val materialBubble = if (!glass) {
             Modifier.drawBehind {
                 val count = destinations.size
@@ -1156,15 +1605,25 @@ private fun FloatingDock(
     val dockContent: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxSize().glassHighlight(dockShape)) {
             val slotWidth = maxWidth / destinations.size
+=======
+        Box(
+            Modifier
+                .fillMaxSize()
+                .onSizeChanged { dockWidthPx = it.width.toFloat() }
+                .glassHighlight(DockShape),
+        ) {
+>>>>>>> Stashed changes
             if (!glass) {
                 val bubbleSize = 40.dp
                 Box(
                     Modifier
                         .offset {
+                            val slotWidthPx = dockWidthPx / destinations.size
+                            val bubblePx = bubbleSize.toPx()
                             val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                 .coerceIn(0f, lastIndex.toFloat())
-                            val bubbleX = slotWidth * position + (slotWidth - bubbleSize) / 2
-                            IntOffset(bubbleX.roundToPx(), 8.dp.roundToPx())
+                            val bubbleX = slotWidthPx * position + (slotWidthPx - bubblePx) / 2f
+                            IntOffset(bubbleX.roundToInt(), 8.dp.roundToPx())
                         }
                         .size(bubbleSize)
                         .background(selectedBubble, CircleShape),
@@ -1281,12 +1740,17 @@ private fun DockTabIcon(
     unselectedTint: Color,
     selectedTint: Color,
 ) {
+<<<<<<< Updated upstream
     // 将 Pager 偏移读取推迟到绘制阶段（graphicsLayer），滑动或切 tab 期间不触发图标重组。
+=======
+    // 偏移读取完全推迟到 Draw 阶段的 graphicsLayer，切换 Tab 时零重组。
+>>>>>>> Stashed changes
     Box(Modifier.size(23.dp), contentAlignment = Alignment.Center) {
         Icon(
             imageVector = destination.outlinedIcon,
             contentDescription = null,
             tint = unselectedTint,
+<<<<<<< Updated upstream
             modifier = Modifier
                 .size(23.dp)
                 .graphicsLayer {
@@ -1295,11 +1759,20 @@ private fun DockTabIcon(
                     val selectedAmount = (1f - abs(position - index)).coerceIn(0f, 1f)
                     alpha = 1f - selectedAmount
                 },
+=======
+            modifier = Modifier.size(23.dp).graphicsLayer {
+                val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    .coerceIn(0f, lastIndex.toFloat())
+                val selectedAmount = (1f - abs(position - index)).coerceIn(0f, 1f)
+                alpha = 1f - selectedAmount
+            },
+>>>>>>> Stashed changes
         )
         Icon(
             imageVector = destination.icon,
             contentDescription = null,
             tint = selectedTint,
+<<<<<<< Updated upstream
             modifier = Modifier
                 .size(23.dp)
                 .graphicsLayer {
@@ -1308,6 +1781,14 @@ private fun DockTabIcon(
                     val selectedAmount = (1f - abs(position - index)).coerceIn(0f, 1f)
                     alpha = selectedAmount
                 },
+=======
+            modifier = Modifier.size(23.dp).graphicsLayer {
+                val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+                    .coerceIn(0f, lastIndex.toFloat())
+                val selectedAmount = (1f - abs(position - index)).coerceIn(0f, 1f)
+                alpha = selectedAmount
+            },
+>>>>>>> Stashed changes
         )
     }
 }

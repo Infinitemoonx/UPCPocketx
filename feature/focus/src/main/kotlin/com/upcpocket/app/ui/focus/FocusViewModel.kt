@@ -14,13 +14,22 @@ import com.upcpocket.app.domain.Phase
 import com.upcpocket.app.focus.FocusService
 import com.upcpocket.app.focus.PomodoroEngine
 import com.upcpocket.app.focus.TimerUi
+<<<<<<< Updated upstream
 import java.time.LocalDate
 import java.time.ZoneId
+=======
+import kotlinx.coroutines.Dispatchers
+>>>>>>> Stashed changes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+<<<<<<< Updated upstream
+=======
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+>>>>>>> Stashed changes
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -93,6 +102,7 @@ class FocusViewModel(service: FocusService) : ViewModel() {
         return computed
     }
 
+<<<<<<< Updated upstream
     val state: StateFlow<FocusUiState> = combine(
         engine.state,
         prefsStore.flow,
@@ -106,9 +116,51 @@ class FocusViewModel(service: FocusService) : ViewModel() {
             tags = tags,
             summary = digest.summary,
             todayRecords = digest.todayRecords,
+=======
+    private data class RecordsSnapshot(
+        val summary: FocusSummary = FocusSummary(),
+        val todayRecords: List<FocusRecord> = emptyList(),
+    )
+
+    // 400 天记录汇总与今日筛选只在记录变化或跨日时于后台线程重算，
+    // 不随番茄钟每秒 tick 在主线程重复扫描。
+    private val currentDay = engine.state
+        .map { FocusStats.dayKey(System.currentTimeMillis()) }
+        .distinctUntilChanged()
+
+    private val recordsSnapshot = combine(records, currentDay) { allRecords, day ->
+        val now = System.currentTimeMillis()
+        RecordsSnapshot(
+            summary = FocusStats.summarize(allRecords, now),
+            todayRecords = FocusStats.inRange(
+                allRecords,
+                FocusStats.dayStart(day),
+                FocusStats.dayEnd(day),
+            ),
+>>>>>>> Stashed changes
         )
-    }.combine(selectedTag) { ui, selected -> ui.copy(tagName = selected) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState())
+    }.flowOn(Dispatchers.Default)
+
+    private val activeTags = repo.observeTags()
+        .map { tags -> tags.filter { !it.archived } }
+        .distinctUntilChanged()
+
+    val state: StateFlow<FocusUiState> = combine(
+        engine.state,
+        prefsStore.flow,
+        activeTags,
+        recordsSnapshot,
+        selectedTag,
+    ) { timer, prefs, tags, snapshot, selected ->
+        FocusUiState(
+            timer = timer,
+            prefs = prefs,
+            tags = tags,
+            tagName = selected,
+            summary = snapshot.summary,
+            todayRecords = snapshot.todayRecords,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), FocusUiState())
 
     init {
         viewModelScope.launch {

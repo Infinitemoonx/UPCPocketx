@@ -20,7 +20,22 @@ import com.upcpocket.app.designsystem.normalizeOpaqueSeedArgb
 import com.upcpocket.app.designsystem.sanitizeCustomBackgroundOpacity
 import com.upcpocket.app.timetable.TimetableModuleId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+
+/**
+ * 宿主根主题与共享背景层所需的最小偏好切片。
+ *
+ * 仅在主题风格、深浅色、配色预设或背景图可见度变化时发射，
+ * 避免设置页修改常用校区、拖动开关、纪念日等无关偏好时触发 Activity 根节点整树重组。
+ */
+data class ThemePrefs(
+    val uiStyle: UiStyle = UiStyle.MATERIAL3,
+    val darkMode: DarkMode = DarkMode.SYSTEM,
+    val themePreset: ThemePreset = ThemePreset.DYNAMIC,
+    val customThemeSeedArgb: Int = DEFAULT_CUSTOM_THEME_SEED_ARGB,
+    val customBackgroundOpacity: Float = DEFAULT_CUSTOM_BACKGROUND_OPACITY,
+)
 
 /**
  * 全应用偏好。
@@ -147,7 +162,21 @@ class UiPrefsStore internal constructor(
             timetableModuleOrder = TimetableModuleId.fromStoredValue(p[KEY_TIMETABLE_MODULE_ORDER]),
             moduleReorderEnabled = p[KEY_MODULE_REORDER_ENABLED] ?: false,
         )
-    }
+    }.distinctUntilChanged()
+
+    val themeFlow: Flow<ThemePrefs> = store.data.map { p ->
+        ThemePrefs(
+            uiStyle = p[KEY_UI_STYLE]?.let { runCatching { UiStyle.valueOf(it) }.getOrNull() }
+                ?: UiStyle.MATERIAL3,
+            darkMode = p[KEY_DARK_MODE]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() }
+                ?: DarkMode.SYSTEM,
+            themePreset = p[KEY_THEME_PRESET]?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() }
+                ?: ThemePreset.DYNAMIC,
+            customThemeSeedArgb = p[KEY_CUSTOM_THEME_SEED]?.let(::normalizeOpaqueSeedArgb)
+                ?: DEFAULT_CUSTOM_THEME_SEED_ARGB,
+            customBackgroundOpacity = sanitizeCustomBackgroundOpacity(p[KEY_CUSTOM_BACKGROUND_OPACITY]),
+        )
+    }.distinctUntilChanged()
 
     suspend fun togglePinnedService(entryId: String) = store.edit { p ->
         val current = if (p.contains(KEY_PINNED_SERVICES)) {

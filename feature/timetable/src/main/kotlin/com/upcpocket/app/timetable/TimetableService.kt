@@ -86,6 +86,7 @@ class TimetableService(
     private var interactiveContext: InteractiveContext? = null
     private var explicitSelection = false
     private var accountEpochValue = 0L
+    private var todayLoadedCacheEpoch = -1L
 
     init {
         // 先取一次同步快照，避免页面在首次收集 Flow 之前打开时被迟到的
@@ -120,6 +121,7 @@ class TimetableService(
         val businessEpoch: Long,
         val generation: Long,
         val date: LocalDate,
+        val cacheEpoch: Long,
     )
 
     private data class WeekReadVersion(
@@ -204,7 +206,7 @@ class TimetableService(
      */
     suspend fun refreshToday() = restoreTodayFromCache()
 
-    suspend fun restoreTodayFromCache() {
+    suspend fun restoreTodayFromCache(force: Boolean = true) {
         if (account.state.value.status == SchoolAccountStatus.LOADING) {
             publishTodayAccountState()
             withTimeoutOrNull(ACCOUNT_RESTORE_BUDGET_MS) {
@@ -229,10 +231,21 @@ class TimetableService(
             applyAccountStateLocked(account.state.value)
             if (!isBindingCurrent(binding)) return@withLock null
             val today = todayProvider()
+            val cacheEpoch = widgetCacheEpoch.get()
+            val currentToday = _todayState.value
+            if (!force &&
+                currentToday.todayLoaded &&
+                currentToday.today == today &&
+                currentToday.accountEpoch == accountEpochValue &&
+                todayLoadedCacheEpoch == cacheEpoch
+            ) {
+                return@withLock null
+            }
             val version = TodayReadVersion(
                 businessEpoch = businessEpoch.get(),
                 generation = todayReadGeneration.incrementAndGet(),
                 date = today,
+                cacheEpoch = cacheEpoch,
             )
             _todayState.update { current ->
                 // Keep an already loaded day visible while checking the same account's cache.
@@ -290,6 +303,7 @@ class TimetableService(
                 resolution = requested,
                 today = readVersion.date,
                 colorSlots = colors,
+                cacheEpoch = readVersion.cacheEpoch,
             )
         }
     }
@@ -651,7 +665,11 @@ class TimetableService(
         resolution: TodayCacheResolution,
         today: LocalDate,
         colorSlots: Map<String, Int>,
+        cacheEpoch: Long = widgetCacheEpoch.get(),
     ) {
+        val loaded = resolution.state == TimetableTodayState.READY ||
+            resolution.state == TimetableTodayState.EMPTY
+        todayLoadedCacheEpoch = if (loaded) cacheEpoch else -1L
         _todayState.update {
             it.copy(
                 today = today,
@@ -659,8 +677,7 @@ class TimetableService(
                 todayCourseColorSlots = colorSlots,
                 todayState = resolution.state,
                 todayMessage = resolution.message,
-                todayLoaded = resolution.state == TimetableTodayState.READY ||
-                    resolution.state == TimetableTodayState.EMPTY,
+                todayLoaded = loaded,
                 todayFetchedAtEpochMillis = resolution.week?.fetchedAtEpochMillis,
             )
         }
@@ -1068,8 +1085,10 @@ class TimetableService(
                 todayState = TimetableTodayState.ACCOUNT_BLOCKED,
                 todayMessage = "学校账号正在切换，今日课程已隐藏。",
             )
+            todayLoadedCacheEpoch = -1L
             val sessionCleared = withContext(ioDispatcher) { sessionStore.clear() }
             val cacheCleared = if (scope == AccountDataScope.PERSONAL_DATA) {
+                widgetCacheEpoch.incrementAndGet()
                 withContext(ioDispatcher) { cacheStore.clear() }
             } else {
                 true
@@ -2244,6 +2263,7 @@ class TimetableService(
                     message = null,
                 )
             }
+            todayLoadedCacheEpoch = -1L
             _todayState.value = TimetableTodayUiState(
                 accountEpoch = accountEpochValue,
                 accountSavedUnverified = true,

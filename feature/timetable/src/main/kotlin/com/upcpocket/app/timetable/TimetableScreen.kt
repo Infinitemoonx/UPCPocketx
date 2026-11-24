@@ -170,16 +170,20 @@ private fun TimetableActiveEffect(viewModel: TimetableViewModel) {
     }
 }
 
+private val DAY_HEADER_SHAPE = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)
+private val DAY_SLOTS_SHAPE = RoundedCornerShape(bottomStart = 6.dp, bottomEnd = 6.dp)
+private val COURSE_CARD_SHAPE = RoundedCornerShape(6.dp)
+
 @Composable
 private fun TimetableHomeActiveEffect(
     service: TimetableService,
     accountEpoch: Long,
 ) {
     val active = LocalPluginPageActive.current
-    // 首页激活或账号代次变化时恢复一次本机缓存；时钟只由 TodayPanel 在 UI 本地更新。
+    // 首页激活或账号代次变化时按需恢复本机缓存；当日同代次缓存未变时短路跳过重复读盘。
     LaunchedEffect(active, accountEpoch, service) {
         if (!active) return@LaunchedEffect
-        service.restoreTodayFromCache()
+        service.restoreTodayFromCache(force = false)
     }
 }
 
@@ -1103,6 +1107,10 @@ private fun DayColumn(
                 )
             }
         }
+<<<<<<< Updated upstream
+=======
+        val contentWidth = (width - 1.dp).coerceAtLeast(1.dp)
+>>>>>>> Stashed changes
         Box(
             Modifier
                 .fillMaxWidth()
@@ -1136,7 +1144,11 @@ private fun DayColumn(
                     }
                     .border(
                         0.5.dp,
+<<<<<<< Updated upstream
                          gridLine,
+=======
+                        gridLine,
+>>>>>>> Stashed changes
                         DAY_SLOTS_SHAPE,
                     ),
             )
@@ -1182,6 +1194,13 @@ private fun DayColumn(
                                 meeting.location?.takeIf(String::isNotBlank)?.let { "地点 $it" },
                             ).joinToString("，")
                         },
+<<<<<<< Updated upstream
+=======
+                    shape = COURSE_CARD_SHAPE,
+                    color = Color.Transparent,
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp,
+>>>>>>> Stashed changes
                 ) {
                     if (periodCount >= 2 && cardWidth >= CARD_DETAIL_MIN_WIDTH) {
                         Column(
