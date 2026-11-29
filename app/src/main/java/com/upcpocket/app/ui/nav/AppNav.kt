@@ -907,20 +907,24 @@ private fun FloatingDock(
     val dockShape = RoundedCornerShape(28.dp)
     val dockColor = when {
         glass -> scheme.surfaceContainerHigh.copy(alpha = if (dockDark) 0.90f else 0.88f)
-        dockDark -> scheme.surface
-        else -> scheme.surface.copy(alpha = 0.5f)
+        dockDark -> scheme.surfaceContainerLow
+        else -> scheme.surfaceContainerLow.copy(alpha = 0.97f)
     }
     val dockElevation = when {
         glass -> if (dockDark) 2.dp else 4.dp
-        dockDark -> 1.dp
-        else -> 6.dp
+        dockDark -> 2.dp
+        else -> 8.dp
     }
     val selectedBubble = when {
         glass -> scheme.primary.copy(alpha = if (dockDark) 0.24f else 0.16f)
         dockDark -> scheme.primaryContainer
-        else -> scheme.secondaryContainer.copy(alpha = 0.85f)
+        else -> scheme.primary
     }
-    val selectedTint = if (dockDark && !glass) scheme.onPrimaryContainer else scheme.primary
+    val selectedTint = when {
+        glass -> scheme.primary
+        dockDark -> scheme.onPrimaryContainer
+        else -> scheme.onPrimary
+    }
     val unselectedTint = scheme.onSurfaceVariant
     val liquidIndicator = if (glass) {
         Modifier.liquidDockIndicator(pagerState, destinations.size, selectedBubble, glassBorder())
@@ -932,17 +936,18 @@ private fun FloatingDock(
         BoxWithConstraints(Modifier.fillMaxSize().glassHighlight(dockShape)) {
             val slotWidth = maxWidth / destinations.size
             if (!glass) {
-                val bubbleSize = 40.dp
+                val bubbleWidth = 52.dp
+                val bubbleHeight = 40.dp
                 Box(
                     Modifier
                         .offset {
                             val position = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
                                 .coerceIn(0f, lastIndex.toFloat())
-                            val bubbleX = slotWidth * position + (slotWidth - bubbleSize) / 2
+                            val bubbleX = slotWidth * position + (slotWidth - bubbleWidth) / 2
                             IntOffset(bubbleX.roundToPx(), 8.dp.roundToPx())
                         }
-                        .size(bubbleSize)
-                        .background(selectedBubble, CircleShape),
+                        .size(width = bubbleWidth, height = bubbleHeight)
+                        .background(selectedBubble, RoundedCornerShape(20.dp)),
                 )
             }
             Row(

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.upcpocket.app.designsystem.UiStyle
 import com.upcpocket.app.ui.theme.LocalHasCustomBackground
@@ -20,7 +21,9 @@ fun GlassCard(
 ) {
     val shape = MaterialTheme.shapes.large
     val isGlass = LocalUiStyle.current == UiStyle.LIQUID_GLASS
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val border = if (isGlass) null else glassBorder()
+    val cardShadow = if (!isGlass && !dark) 1.dp else 0.dp
     val baseColor = MaterialTheme.colorScheme.surfaceContainerLow
     val containerColor = if (!isGlass && LocalHasCustomBackground.current) {
         baseColor.copy(alpha = 0.86f)
@@ -42,7 +45,7 @@ fun GlassCard(
             color = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = cardShadow,
             border = border,
             modifier = modifier,
             optical = optical,
@@ -54,7 +57,7 @@ fun GlassCard(
             color = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+            shadowElevation = cardShadow,
             border = border,
             modifier = modifier,
             optical = optical,

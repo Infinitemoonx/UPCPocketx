@@ -187,7 +187,7 @@ fun glassBorder(width: Dp = 1.dp): BorderStroke {
     if (LocalUiStyle.current != UiStyle.LIQUID_GLASS) {
         val outline = scheme.outlineVariant
         return remember(width, outline) {
-            BorderStroke(width, outline.copy(alpha = 0.55f))
+            BorderStroke(width, outline.copy(alpha = 0.85f))
         }
     }
 

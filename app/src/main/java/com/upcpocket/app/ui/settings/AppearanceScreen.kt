@@ -91,7 +91,7 @@ import kotlinx.coroutines.launch
 private fun ThemePreset.label(): String = when (this) {
     ThemePreset.DYNAMIC -> "跟随壁纸"
     ThemePreset.PURPLE -> "紫"
-    ThemePreset.BLUE -> "蓝"
+    ThemePreset.BLUE -> "石大蓝"
     ThemePreset.TEAL -> "青"
     ThemePreset.GREEN -> "绿"
     ThemePreset.AMBER -> "琥珀"

@@ -125,9 +125,7 @@ fun LiquidBottomTabs(
     val currentOnTabSelected by rememberUpdatedState(onTabSelected)
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val lensGesture = remember { LensGesture() }
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
-        else Color(0xFF0091FF)
+    val accentColor = MaterialTheme.colorScheme.primary
     val panelShape = remember { Capsule() }
     val indicatorShape = remember { Capsule() }
     // GlassEnvironment does not record page content to avoid full-page blur jank; use a higher
