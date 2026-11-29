@@ -143,24 +143,6 @@ function resumePage() {
   if (activePage?.route === "home" || activePage?.route === "timetable") refreshAgenda();
 }
 
-const lightTracking = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-let highlight;
-let highlightFrame;
-document.querySelector(".content").addEventListener("pointermove", event => {
-  if (!lightTracking.matches || event.pointerType !== "mouse") return;
-  const card = event.target.closest(".service-card, .timetable-card");
-  if (!card) return;
-  highlight = { card, x: event.clientX, y: event.clientY };
-  if (highlightFrame !== undefined) return;
-  highlightFrame = requestAnimationFrame(() => {
-    highlightFrame = undefined;
-    const { card, x, y } = highlight;
-    const bounds = card.getBoundingClientRect();
-    card.style.setProperty("--pointer-x", `${x - bounds.left}px`);
-    card.style.setProperty("--pointer-y", `${y - bounds.top}px`);
-  });
-});
-
 initializeCampusServices();
 initializeAgenda();
 updateDate();

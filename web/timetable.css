@@ -1,13 +1,13 @@
 [data-route="timetable"] {
-  --timetable-surface: #fff1f7;
+  --timetable-surface: var(--surface);
   --timetable-ink: var(--ink);
   --timetable-muted: var(--muted);
   --timetable-primary: var(--accent);
-  --timetable-header-today: #fedce9;
-  --timetable-lane: #fdf1f6;
-  --timetable-lane-today: #ffedf4;
+  --timetable-header-today: #e6eff6;
+  --timetable-lane: #f8fafc;
+  --timetable-lane-today: #eef4fa;
   --timetable-border: var(--line);
-  --timetable-rule: #ecdce6;
+  --timetable-rule: #e4ebf2;
   color: var(--timetable-ink);
 }
 .timetable-page-heading {
@@ -377,11 +377,11 @@
 .hero-copy #today-course-summary { margin-top: 10px; line-height: 1.4; }
 
 [data-theme="dark"] [data-route="timetable"] {
-  --timetable-surface: #1a1628;
-  --timetable-header-today: #3a213b;
-  --timetable-lane: #1c1729;
-  --timetable-lane-today: #2a1b31;
-  --timetable-rule: #352a43;
+  --timetable-surface: #161c23;
+  --timetable-header-today: #1b2d3f;
+  --timetable-lane: #131920;
+  --timetable-lane-today: #182533;
+  --timetable-rule: #24303e;
 }
 
 @media (max-width: 700px) {

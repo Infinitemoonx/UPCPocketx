@@ -1,21 +1,21 @@
 .todo-layout,
 .focus-layout {
-  --workspace-wash: rgb(204 0 48 / 5%);
-  --workspace-low: #16626f;
-  --workspace-low-wash: rgb(0 117 136 / 9%);
-  --workspace-rule: rgb(204 0 48 / 22%);
-  --workspace-rail: rgb(50 25 43 / 12%);
+  --workspace-wash: rgb(19 63 98 / 5%);
+  --workspace-low: #135461;
+  --workspace-low-wash: rgb(19 84 97 / 8%);
+  --workspace-rule: rgb(19 63 98 / 22%);
+  --workspace-rail: rgb(19 63 98 / 12%);
   display: grid;
   gap: clamp(16px, 3vw, 28px);
   align-items: start;
 }
 
 [data-theme="dark"] :is(.todo-layout, .focus-layout) {
-  --workspace-wash: rgb(255 0 60 / 7%);
-  --workspace-low: #86dce8;
-  --workspace-low-wash: rgb(0 229 255 / 10%);
-  --workspace-rule: rgb(255 70 109 / 25%);
-  --workspace-rail: rgb(220 198 230 / 12%);
+  --workspace-wash: rgb(127 181 226 / 8%);
+  --workspace-low: #7ecfd9;
+  --workspace-low-wash: rgb(126 207 217 / 10%);
+  --workspace-rule: rgb(127 181 226 / 26%);
+  --workspace-rail: rgb(127 181 226 / 16%);
 }
 
 .todo-layout > *,
@@ -141,12 +141,12 @@
 
 .todo-progress::-webkit-progress-value {
   border-radius: 8px;
-  background: linear-gradient(to right, #c4003b, #ae226c, #147985);
+  background: var(--button);
 }
 
 .todo-progress::-moz-progress-bar {
   border-radius: 8px;
-  background: linear-gradient(to right, #c4003b, #ae226c, #147985);
+  background: var(--button);
 }
 
 .todo-workspace .record-list,

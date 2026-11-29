@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0a0a14">
+  <meta name="theme-color" content="#f6f8fa">
   <meta name="description" content="在 iPhone 主屏幕查课表、校园地图和通讯录，管理本机日程、待办和专注。">
   <meta name="referrer" content="no-referrer">
   <title>首页 · UPC Pocket</title>
@@ -42,6 +42,7 @@
 
   <header class="site-header">
     <div class="header-inner">
+      <a class="skip-link" href="#main-content">跳到正文</a>
       <a class="brand" href="#home" aria-label="UPC Pocket 首页">
         <img src="./app-icon.svg?v=26" width="35" height="35" alt="">
         <span>UPC Pocket</span>
@@ -52,7 +53,7 @@
     </div>
   </header>
 
-  <main class="content">
+  <main class="content" id="main-content">
     <section class="page" data-route="home" aria-labelledby="home-title">
       <div class="page-heading">
         <time class="today"></time>
@@ -62,9 +63,8 @@
       <article class="timetable-card">
         <div class="hero-art" aria-hidden="true"></div>
         <div class="hero-copy">
-          <svg class="icon hero-icon" aria-hidden="true"><use href="#i-calendar"/></svg>
-          <h2>今日安排</h2>
-          <h3 class="hero-subtitle">今日课程</h3>
+          <span class="hero-eyebrow"><svg class="icon hero-icon" aria-hidden="true"><use href="#i-calendar"/></svg>今日安排</span>
+          <h2>今日课程</h2>
           <p id="today-course-summary" class="hero-summary" aria-live="polite"></p>
           <a class="button" href="#timetable">查看我的课表 <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>
         </div>
@@ -302,9 +302,9 @@
       <div class="field settings-campus">
         <label for="appearance-theme">主题</label>
         <select id="appearance-theme">
-          <option value="dark">深色</option>
-          <option value="light">浅色</option>
           <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
         </select>
         <p id="appearance-theme-status" class="operation-error" role="status"></p>
       </div>

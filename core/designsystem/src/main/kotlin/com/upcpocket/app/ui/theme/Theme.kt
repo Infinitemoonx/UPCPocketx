@@ -95,7 +95,7 @@ private val AppShapes = Shapes(
 @Composable
 fun UpcPocketTheme(
     darkMode: DarkMode = DarkMode.SYSTEM,
-    preset: ThemePreset = ThemePreset.DYNAMIC,
+    preset: ThemePreset = ThemePreset.BLUE,
     customSeedArgb: Int? = null,
     content: @Composable () -> Unit,
 ) {

@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.map
 data class ThemePrefs(
     val uiStyle: UiStyle = UiStyle.MATERIAL3,
     val darkMode: DarkMode = DarkMode.SYSTEM,
-    val themePreset: ThemePreset = ThemePreset.DYNAMIC,
+    val themePreset: ThemePreset = ThemePreset.BLUE,
     val customThemeSeedArgb: Int = DEFAULT_CUSTOM_THEME_SEED_ARGB,
     val customBackgroundOpacity: Float = DEFAULT_CUSTOM_BACKGROUND_OPACITY,
 )
@@ -47,8 +47,8 @@ data class ThemePrefs(
  * 这些旧键即使还留在用户的 DataStore 文件里也不会被读取或写回。
  */
 data class UiPrefs(
-    /** 全应用配色预设（默认跟随系统壁纸动态取色） */
-    val themePreset: ThemePreset = ThemePreset.DYNAMIC,
+    /** 全应用配色预设（默认采用石大蓝白 #133F62） */
+    val themePreset: ThemePreset = ThemePreset.BLUE,
     /** 取色卡模式保存的自定义主题种子色（ARGB，始终不透明）。 */
     val customThemeSeedArgb: Int = DEFAULT_CUSTOM_THEME_SEED_ARGB,
     /** 自定义背景图可见度（0.15..0.90），越高图片越清晰、遮罩越轻。 */
@@ -151,7 +151,7 @@ class UiPrefsStore internal constructor(
         widgetAppearanceSnapshot = appearance
         UiPrefs(
             themePreset = p[KEY_THEME_PRESET]?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() }
-                ?: ThemePreset.DYNAMIC,
+                ?: ThemePreset.BLUE,
             customThemeSeedArgb = p[KEY_CUSTOM_THEME_SEED]?.let(::normalizeOpaqueSeedArgb)
                 ?: DEFAULT_CUSTOM_THEME_SEED_ARGB,
             customBackgroundOpacity = sanitizeCustomBackgroundOpacity(p[KEY_CUSTOM_BACKGROUND_OPACITY]),
@@ -198,7 +198,7 @@ class UiPrefsStore internal constructor(
             darkMode = p[KEY_DARK_MODE]?.let { runCatching { DarkMode.valueOf(it) }.getOrNull() }
                 ?: DarkMode.SYSTEM,
             themePreset = p[KEY_THEME_PRESET]?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() }
-                ?: ThemePreset.DYNAMIC,
+                ?: ThemePreset.BLUE,
             customThemeSeedArgb = p[KEY_CUSTOM_THEME_SEED]?.let(::normalizeOpaqueSeedArgb)
                 ?: DEFAULT_CUSTOM_THEME_SEED_ARGB,
             customBackgroundOpacity = sanitizeCustomBackgroundOpacity(p[KEY_CUSTOM_BACKGROUND_OPACITY]),

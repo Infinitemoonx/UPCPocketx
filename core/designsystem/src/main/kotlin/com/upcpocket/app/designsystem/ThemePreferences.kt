@@ -13,7 +13,7 @@ enum class DarkMode { SYSTEM, LIGHT, DARK }
 enum class ThemePreset(val seedArgb: Int?) {
     DYNAMIC(null),
     PURPLE(0xFF6750A4.toInt()),
-    BLUE(0xFF1A73E8.toInt()),
+    BLUE(0xFF133F62.toInt()),
     TEAL(0xFF00838F.toInt()),
     GREEN(0xFF2E7D32.toInt()),
     AMBER(0xFFE8710A.toInt()),
@@ -22,8 +22,8 @@ enum class ThemePreset(val seedArgb: Int?) {
     CUSTOM(null),
 }
 
-/** 取色卡默认种子色（与蓝预设一致），在用户尚未自定义色值时兜底。 */
-const val DEFAULT_CUSTOM_THEME_SEED_ARGB: Int = 0xFF1A73E8.toInt()
+/** 取色卡默认种子色（与石大蓝预设 #133F62 一致），在用户尚未自定义色值时兜底。 */
+const val DEFAULT_CUSTOM_THEME_SEED_ARGB: Int = 0xFF133F62.toInt()
 
 /** 自定义背景图默认可见度（与主题底色混合后的图片不透明度）。 */
 const val DEFAULT_CUSTOM_BACKGROUND_OPACITY: Float = 0.55f
