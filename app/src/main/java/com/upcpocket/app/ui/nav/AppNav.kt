@@ -61,10 +61,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,11 +102,14 @@ import com.upcpocket.app.plugin.ui.PluginRouteId
 import com.upcpocket.app.plugin.ui.PluginSectionHost
 import com.upcpocket.app.plugin.ui.UiSurface
 import com.upcpocket.app.power.POWER_TANGDAOWAN_ROUTE
+import com.upcpocket.app.timetable.LocalTimetableDisplayPreference
 import com.upcpocket.app.timetable.LocalTimetableModuleLayout
 import com.upcpocket.app.timetable.LocalTimetablePersonalAgenda
 import com.upcpocket.app.timetable.LocalTimetableTodoSlot
 import com.upcpocket.app.timetable.TIMETABLE_ROUTE
 import com.upcpocket.app.timetable.TIMETABLE_ZONE
+import com.upcpocket.app.timetable.TimetableDisplayMode
+import com.upcpocket.app.timetable.TimetableDisplayPreference
 import com.upcpocket.app.timetable.TimetableModuleId
 import com.upcpocket.app.timetable.TimetableModuleLayout
 import com.upcpocket.app.timetable.TimetablePersonalAgendaTodayCard
@@ -455,6 +460,12 @@ fun AppNav(
             scope.launch { AppGraph.uiPrefsStore.setTimetableModuleOrder(newOrder) }
         }
     }
+    // 课表显示范围只写本机偏好；切换不触发学校请求，也不改变业务页状态。
+    val onTimetableDisplayModeChange: (TimetableDisplayMode) -> Unit = remember(scope) {
+        { mode ->
+            scope.launch { AppGraph.uiPrefsStore.setTimetableDisplayMode(mode) }
+        }
+    }
 
     val dockDark = when (prefs.darkMode) {
         DarkMode.DARK -> true
@@ -573,9 +584,22 @@ fun AppNav(
                                                 } else {
                                                     null
                                                 }
+                                                // 偏好未读到时保持 null，课表页据此暂不露出
+                                                // 可能被“仅看课程”隐藏的本机日程内容。
+                                                val displayPreference = remember(
+                                                    storedPrefs?.timetableDisplayMode,
+                                                    onTimetableDisplayModeChange,
+                                                ) {
+                                                    TimetableDisplayPreference(
+                                                        mode = storedPrefs?.timetableDisplayMode,
+                                                        onModeChange = onTimetableDisplayModeChange,
+                                                    )
+                                                }
                                                 CompositionLocalProvider(
                                                     LocalTimetableTodoSlot provides activeSlot,
                                                     LocalTimetableModuleLayout provides timetableLayout,
+                                                    LocalTimetableDisplayPreference provides
+                                                        displayPreference,
                                                 ) {
                                                     pageContent.content(pageHost)
                                                 }
@@ -882,17 +906,17 @@ private fun FloatingDock(
     val scheme = MaterialTheme.colorScheme
     val dockShape = RoundedCornerShape(28.dp)
     val dockColor = when {
-        glass -> Color.White.copy(alpha = if (dockDark) 0.05f else 0.15f)
+        glass -> scheme.surfaceContainerHigh.copy(alpha = if (dockDark) 0.90f else 0.88f)
         dockDark -> scheme.surface
         else -> scheme.surface.copy(alpha = 0.5f)
     }
     val dockElevation = when {
-        glass -> 0.dp
+        glass -> if (dockDark) 2.dp else 4.dp
         dockDark -> 1.dp
         else -> 6.dp
     }
     val selectedBubble = when {
-        glass -> scheme.primary.copy(alpha = 0.16f)
+        glass -> scheme.primary.copy(alpha = if (dockDark) 0.24f else 0.16f)
         dockDark -> scheme.primaryContainer
         else -> scheme.secondaryContainer.copy(alpha = 0.85f)
     }
@@ -904,34 +928,7 @@ private fun FloatingDock(
     val tabIndication = if (glass) null else LocalIndication.current
     val lastIndex = destinations.lastIndex
 
-    Surface(
-        shape = dockShape,
-        color = dockColor,
-        tonalElevation = dockElevation,
-        shadowElevation = 0.dp,
-        border = if (glass) glassBorder(1.2.dp) else BorderStroke(
-            0.5.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.25f),
-                    scheme.outlineVariant.copy(alpha = 0.6f),
-                    scheme.outlineVariant.copy(alpha = 0.6f),
-                ),
-            ),
-        ),
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp)
-            .fillMaxWidth()
-            .height(56.dp)
-            .pointerInput(Unit) { detectTapGestures { } }
-            .shadow(
-                elevation = dockElevation,
-                shape = dockShape,
-                clip = false,
-            )
-            .testTag("floating_dock"),
-    ) {
+    val dockContent: @Composable () -> Unit = {
         BoxWithConstraints(Modifier.fillMaxSize().glassHighlight(dockShape)) {
             val slotWidth = maxWidth / destinations.size
             if (!glass) {
@@ -983,6 +980,65 @@ private fun FloatingDock(
                     }
                 }
             }
+        }
+    }
+
+    if (glass) {
+        val shadowColor = Color.Black.copy(alpha = if (dockDark) 0.28f else 0.12f)
+        Box(
+            modifier = modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .fillMaxWidth()
+                .height(56.dp)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .shadow(
+                    elevation = dockElevation,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = shadowColor,
+                    spotColor = shadowColor,
+                )
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+                .clip(dockShape)
+                .background(dockColor, dockShape)
+                .border(glassBorder(0.85.dp), dockShape)
+                .testTag("floating_dock"),
+        ) {
+            dockContent()
+        }
+    } else {
+        Surface(
+            shape = dockShape,
+            color = dockColor,
+            tonalElevation = dockElevation,
+            shadowElevation = 0.dp,
+            border = BorderStroke(
+                0.5.dp,
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.25f),
+                        scheme.outlineVariant.copy(alpha = 0.6f),
+                        scheme.outlineVariant.copy(alpha = 0.6f),
+                    ),
+                ),
+            ),
+            modifier = modifier
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .fillMaxWidth()
+                .height(56.dp)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .shadow(
+                    elevation = dockElevation,
+                    shape = dockShape,
+                    clip = false,
+                )
+                .testTag("floating_dock"),
+        ) {
+            dockContent()
         }
     }
 }

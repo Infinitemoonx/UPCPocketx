@@ -174,46 +174,6 @@ fun SettingsScreen(
                     }
                 }
             }
-<<<<<<< Updated upstream
-
-            SectionHeader(
-                title = "应用",
-                modifier = Modifier.padding(top = 14.dp, bottom = 0.dp),
-            )
-            if (showTodoHostPlacement) {
-                TodoHostPlacementCard(
-                    todoHostPlacement = todoHostPlacement,
-                    onChange = onTodoHostPlacementChange,
-                )
-            }
-            ModuleReorderCard(
-                moduleReorderEnabled = moduleReorderEnabled,
-                onChange = onModuleReorderEnabledChange,
-            )
-            GlassCard(Modifier.fillMaxWidth()) {
-                SettingsNavigationRow(
-                    title = "首页纪念日",
-                    icon = Icons.Outlined.CalendarMonth,
-                    onClick = onOpenHomeAnniversary,
-                )
-            }
-            GlassCard(Modifier.fillMaxWidth()) {
-                Column {
-                    SettingsNavigationRow(
-                        title = "外观",
-                        icon = Icons.Filled.Palette,
-                        onClick = onOpenAppearance,
-                    )
-                    SettingsDivider()
-                    SettingsNavigationRow(
-                        title = "关于 UPC Pocket",
-                        icon = Icons.Filled.Info,
-                        onClick = onOpenAbout,
-                    )
-                }
-            }
-=======
->>>>>>> Stashed changes
         }
     }
 }

@@ -1,8 +1,14 @@
 package com.upcpocket.app.widget
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.os.Build
+import android.os.Bundle
+import android.os.Parcelable
 import android.util.Log
+import android.util.SizeF
+import android.widget.RemoteViews
 import com.upcpocket.app.card.CardWidgetRead
 import com.upcpocket.app.card.CardWidgetRevision
 import com.upcpocket.app.card.CardWidgetViewState
@@ -10,6 +16,7 @@ import com.upcpocket.app.core.AppGraph
 import com.upcpocket.app.data.ecard.CardBindingAvailability
 import com.upcpocket.app.data.ecard.CardBindingStatus
 import com.upcpocket.app.data.power.PowerSnapshot
+import com.upcpocket.app.designsystem.WidgetAppearance
 import com.upcpocket.app.platform.diagnostics.DiagnosticAction
 import com.upcpocket.app.platform.diagnostics.DiagnosticModule
 import com.upcpocket.app.platform.diagnostics.DiagnosticReason
@@ -446,28 +453,78 @@ object WidgetUpdates {
         val manager = AppWidgetManager.getInstance(context)
         val fontScale = context.resources.configuration.fontScale
         instances.forEach { (id, variant) ->
-            val size = calendarWidgetSize(manager, id)
-            val layout = TimetableTodayTomorrowWidgetLayout.forSize(
-                widthDp = size.widthDp,
-                heightDp = size.heightDp,
-                fontScale = fontScale,
-            )
-            Log.d("UPCWidgetSize", "todayTomorrow layout=$layout size=$size")
-            manager.updateAppWidget(
+            val openIntent = WidgetIntents.openApp(
+                context,
+                WidgetLaunchTarget.TIMETABLE,
                 id,
-                TimetableTodayTomorrowWidgetRenderer.render(
-                    context = context,
-                    snapshot = snapshot,
-                    layout = layout,
-                    openIntent = WidgetIntents.openApp(
-                        context,
-                        WidgetLaunchTarget.TIMETABLE,
-                        id,
-                    ),
-                    appearance = appearanceFor(variant),
-                ),
             )
+            val appearance = appearanceFor(variant)
+            val options = manager.getAppWidgetOptions(id)
+            val sizes = todayTomorrowWidgetSizeCandidates(
+                reportedSizes = readAppWidgetSizes(options),
+                minWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0),
+                maxWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0),
+                minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0),
+                maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
+            )
+            val remoteViews = if (sizes.size >= 2) {
+                val responsiveViews = linkedMapOf<SizeF, RemoteViews>()
+                sizes.forEach { size ->
+                    responsiveViews[size] = renderTodayTomorrowWidget(
+                        context = context,
+                        widgetId = id,
+                        snapshot = snapshot,
+                        size = size,
+                        fontScale = fontScale,
+                        openIntent = openIntent,
+                        appearance = appearance,
+                    )
+                }
+                RemoteViews(responsiveViews)
+            } else {
+                renderTodayTomorrowWidget(
+                    context = context,
+                    widgetId = id,
+                    snapshot = snapshot,
+                    size = sizes.singleOrNull(),
+                    fontScale = fontScale,
+                    openIntent = openIntent,
+                    appearance = appearance,
+                )
+            }
+            manager.updateAppWidget(id, remoteViews)
         }
+    }
+
+    private fun renderTodayTomorrowWidget(
+        context: Context,
+        widgetId: Int,
+        snapshot: TimetableTodayTomorrowWidgetSnapshot,
+        size: SizeF?,
+        fontScale: Float,
+        openIntent: PendingIntent,
+        appearance: WidgetAppearance,
+    ): RemoteViews {
+        // SizeF retains fractional dp for RemoteViews selection; layout sizing rounds down so
+        // the row count never assumes more space than the host actually supplied.
+        val widthDp = size?.width?.toInt() ?: 0
+        val heightDp = size?.height?.toInt() ?: 0
+        val layout = TimetableTodayTomorrowWidgetLayout.forSize(
+            widthDp = widthDp,
+            heightDp = heightDp,
+            fontScale = fontScale,
+        )
+        Log.d(
+            "UPCWidgetSize",
+            "id=$widgetId todayTomorrow layout=$layout size=${size ?: "default"}",
+        )
+        return TimetableTodayTomorrowWidgetRenderer.render(
+            context = context,
+            snapshot = snapshot,
+            layout = layout,
+            openIntent = openIntent,
+            appearance = appearance,
+        )
     }
 
     /**
@@ -809,10 +866,8 @@ object WidgetUpdates {
     }
 
     /**
-     * 今明/本周课表取组件当前可用的最小尺寸。部分 Launcher 对横竖屏给出不同的
-     * 上下界；沿用今日组件“高度取上限”的读法会在横屏较矮时高估高度，把周版
-     * 七日行或今明两日的课程裁掉。这里宽高都取较小正值，合法最小尺寸下仍保留
-     * 两日/七日与各自的状态。
+     * 本周课表保守采用组件上下界中的较小正值。横屏高度较矮时避免高估空间，
+     * 保证七日行在 Launcher 提供的最小尺寸下仍能完整显示。
      */
     private fun calendarWidgetSize(
         manager: AppWidgetManager,
@@ -826,6 +881,106 @@ object WidgetUpdates {
             maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0),
         )
     }
+
+    /**
+     * Prefer API 31+ Launcher sizes. A lone size is supplemented by all valid legacy bounds;
+     * if its lower-height bound is unknown, retain an additional safe-height layout when needed.
+     * Without usable Launcher sizes, incomplete bounds use a conservative fallback.
+     */
+    internal fun todayTomorrowWidgetSizeCandidates(
+        reportedSizes: List<SizeF?>?,
+        minWidth: Int,
+        maxWidth: Int,
+        minHeight: Int,
+        maxHeight: Int,
+    ): List<SizeF> {
+        val supplied = ArrayList<SizeF>(MAX_RESPONSIVE_WIDGET_SIZE_OPTIONS)
+        val seen = HashSet<SizeF>()
+        for (size in reportedSizes.orEmpty()) {
+            if (size != null && isUsableWidgetSize(size) && seen.add(size)) {
+                supplied += size
+                if (supplied.size == MAX_RESPONSIVE_WIDGET_SIZE_OPTIONS) break
+            }
+        }
+        if (supplied.size >= 2) return supplied
+
+        val hasBothHeightBounds = minHeight > 0 && maxHeight > 0
+        if (supplied.size == 1) {
+            val candidates = (supplied + legacyResponsiveWidgetSizes(
+                minWidth = minWidth,
+                maxWidth = maxWidth,
+                minHeight = minHeight,
+                maxHeight = maxHeight,
+            )).distinct()
+            if (minHeight <= 0 &&
+                candidates.all { it.height > DEFAULT_SAFE_WIDGET_HEIGHT_DP.toFloat() }
+            ) {
+                val safeWidth = candidates.minOf { it.width }
+                return (candidates + SizeF(safeWidth, DEFAULT_SAFE_WIDGET_HEIGHT_DP.toFloat()))
+                    .distinct()
+                    .take(MAX_RESPONSIVE_WIDGET_SIZE_OPTIONS)
+            }
+            return candidates
+                .distinct()
+                .take(MAX_RESPONSIVE_WIDGET_SIZE_OPTIONS)
+        }
+
+        return when {
+            hasBothHeightBounds -> legacyResponsiveWidgetSizes(
+                minWidth = minWidth,
+                maxWidth = maxWidth,
+                minHeight = minHeight,
+                maxHeight = maxHeight,
+            )
+            minHeight <= 0 && maxHeight > 0 -> legacyResponsiveWidgetSizes(
+                minWidth = minWidth,
+                maxWidth = maxWidth,
+                minHeight = minOf(maxHeight, DEFAULT_SAFE_WIDGET_HEIGHT_DP),
+                maxHeight = minOf(maxHeight, DEFAULT_SAFE_WIDGET_HEIGHT_DP),
+            )
+            minHeight > 0 && maxHeight <= 0 -> {
+                val width = positiveOrFallback(maxWidth, minWidth)
+                if (width > 0) listOf(SizeF(width.toFloat(), minHeight.toFloat())) else emptyList()
+            }
+            else -> emptyList()
+        }.take(MAX_RESPONSIVE_WIDGET_SIZE_OPTIONS)
+    }
+
+    private fun legacyResponsiveWidgetSizes(
+        minWidth: Int,
+        maxWidth: Int,
+        minHeight: Int,
+        maxHeight: Int,
+    ): List<SizeF> {
+        val portraitWidth = positiveOrFallback(minWidth, maxWidth)
+        val landscapeWidth = positiveOrFallback(maxWidth, minWidth)
+        return buildList {
+            if (portraitWidth > 0 && maxHeight > 0) {
+                add(SizeF(portraitWidth.toFloat(), maxHeight.toFloat()))
+            }
+            if (landscapeWidth > 0 && minHeight > 0) {
+                add(SizeF(landscapeWidth.toFloat(), minHeight.toFloat()))
+            }
+        }.distinct()
+    }
+
+    private fun isUsableWidgetSize(size: SizeF): Boolean =
+        size.width.isFinite() && size.height.isFinite() && size.width > 0f && size.height > 0f
+
+    @Suppress("DEPRECATION")
+    private fun readAppWidgetSizes(options: Bundle): List<SizeF>? {
+        val key = AppWidgetManager.OPTION_APPWIDGET_SIZES
+        return runCatching<List<SizeF>?> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                options.getParcelableArrayList(key, SizeF::class.java)
+            } else {
+                options.getParcelableArrayList<Parcelable>(key)?.mapNotNull { it as? SizeF }
+            }
+        }.getOrNull()
+    }
+
+    private fun positiveOrFallback(primary: Int, fallback: Int): Int =
+        primary.takeIf { it > 0 } ?: fallback.takeIf { it > 0 } ?: 0
 
     /** 仅供本周课表选择保守尺寸；纯函数便于单测覆盖上下界组合。 */
     internal fun conservativeWidgetSize(
@@ -853,5 +1008,7 @@ object WidgetUpdates {
         val heightDp: Int,
     )
 
+    private const val MAX_RESPONSIVE_WIDGET_SIZE_OPTIONS = 16
+    private const val DEFAULT_SAFE_WIDGET_HEIGHT_DP = 140
     private const val TODO_READ_BUDGET_MS = 5_000L
 }

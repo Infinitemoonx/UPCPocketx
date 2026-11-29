@@ -14,22 +14,14 @@ import com.upcpocket.app.domain.Phase
 import com.upcpocket.app.focus.FocusService
 import com.upcpocket.app.focus.PomodoroEngine
 import com.upcpocket.app.focus.TimerUi
-<<<<<<< Updated upstream
-import java.time.LocalDate
-import java.time.ZoneId
-=======
 import kotlinx.coroutines.Dispatchers
->>>>>>> Stashed changes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-<<<<<<< Updated upstream
-=======
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
->>>>>>> Stashed changes
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -63,60 +55,7 @@ class FocusViewModel(service: FocusService) : ViewModel() {
     )
 
     private val records = repo.observeRecords(recordsSince)
-    private val activeTags = repo.observeTags().map { list -> list.filter { !it.archived } }
 
-    private class CachedRecordDigest(
-        val records: List<FocusRecord>,
-        val zone: ZoneId,
-        val dayKey: LocalDate,
-        val summary: FocusSummary,
-        val todayRecords: List<FocusRecord>,
-    )
-
-    @Volatile
-    private var cachedDigest: CachedRecordDigest? = null
-
-    private fun digestFor(allRecords: List<FocusRecord>, now: Long): CachedRecordDigest {
-        val zone = FocusStats.zone()
-        val today = FocusStats.dayKey(now, zone)
-        val existing = cachedDigest
-        if (existing != null &&
-            existing.records === allRecords &&
-            existing.zone == zone &&
-            existing.dayKey == today
-        ) {
-            return existing
-        }
-        val computed = CachedRecordDigest(
-            records = allRecords,
-            zone = zone,
-            dayKey = today,
-            summary = FocusStats.summarize(allRecords, now, zone),
-            todayRecords = FocusStats.inRange(
-                allRecords,
-                FocusStats.dayStart(today, zone),
-                FocusStats.dayEnd(today, zone),
-            ),
-        )
-        cachedDigest = computed
-        return computed
-    }
-
-<<<<<<< Updated upstream
-    val state: StateFlow<FocusUiState> = combine(
-        engine.state,
-        prefsStore.flow,
-        activeTags,
-        records,
-    ) { timer, prefs, tags, allRecords ->
-        val digest = digestFor(allRecords, System.currentTimeMillis())
-        FocusUiState(
-            timer = timer,
-            prefs = prefs,
-            tags = tags,
-            summary = digest.summary,
-            todayRecords = digest.todayRecords,
-=======
     private data class RecordsSnapshot(
         val summary: FocusSummary = FocusSummary(),
         val todayRecords: List<FocusRecord> = emptyList(),
@@ -137,7 +76,6 @@ class FocusViewModel(service: FocusService) : ViewModel() {
                 FocusStats.dayStart(day),
                 FocusStats.dayEnd(day),
             ),
->>>>>>> Stashed changes
         )
     }.flowOn(Dispatchers.Default)
 

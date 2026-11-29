@@ -13,6 +13,7 @@ import com.upcpocket.app.designsystem.MAX_CUSTOM_BACKGROUND_OPACITY
 import com.upcpocket.app.designsystem.MIN_CUSTOM_BACKGROUND_OPACITY
 import com.upcpocket.app.designsystem.ThemePreset
 import com.upcpocket.app.designsystem.WidgetAppearance
+import com.upcpocket.app.timetable.TimetableDisplayMode
 import com.upcpocket.app.timetable.TimetableModuleId
 import androidx.datastore.preferences.core.floatPreferencesKey
 import java.io.File
@@ -104,6 +105,30 @@ class UiPrefsStoreTest {
     }
 
     @Test
+    fun `timetable display mode defaults to all when unset or unknown and persists`() = runBlocking {
+        val store = UiPrefsStore(dataStore)
+        assertEquals(TimetableDisplayMode.ALL, store.flow.first().timetableDisplayMode)
+
+        dataStore.edit { it[stringPreferencesKey("timetable_display_mode")] = "SYNTHETIC_MODE" }
+        assertEquals(
+            TimetableDisplayMode.ALL,
+            UiPrefsStore(dataStore).flow.first().timetableDisplayMode,
+        )
+
+        store.setTimetableDisplayMode(TimetableDisplayMode.COURSES_ONLY)
+        assertEquals(
+            TimetableDisplayMode.COURSES_ONLY,
+            UiPrefsStore(dataStore).flow.first().timetableDisplayMode,
+        )
+
+        store.setTimetableDisplayMode(TimetableDisplayMode.ALL)
+        assertEquals(
+            TimetableDisplayMode.ALL,
+            UiPrefsStore(dataStore).flow.first().timetableDisplayMode,
+        )
+    }
+
+    @Test
     fun `widget appearance defaults to solid and persists independently`() = runBlocking {
         val store = UiPrefsStore(dataStore)
         assertEquals(WidgetAppearance.SOLID, store.flow.first().widgetAppearance)
@@ -129,12 +154,20 @@ class UiPrefsStoreTest {
             UiPrefsStore(dataStore).flow.first().homeModuleOrder,
         )
         assertEquals(
-            listOf(TimetableModuleId.TIMETABLE, TimetableModuleId.TODO_SCHEDULE),
+            listOf(
+                TimetableModuleId.TIMETABLE,
+                TimetableModuleId.TODO_SCHEDULE,
+                TimetableModuleId.PERSONAL_AGENDA,
+            ),
             UiPrefsStore(dataStore).flow.first().timetableModuleOrder,
         )
 
         val customHome = listOf(HomeModuleId.TODO, HomeModuleId.CARD, HomeModuleId.TIMETABLE, HomeModuleId.SERVICES)
-        val customTimetable = listOf(TimetableModuleId.TIMETABLE, TimetableModuleId.TODO_SCHEDULE)
+        val customTimetable = listOf(
+            TimetableModuleId.TIMETABLE,
+            TimetableModuleId.PERSONAL_AGENDA,
+            TimetableModuleId.TODO_SCHEDULE,
+        )
         // 排序写回只在拖动开关开启时生效。
         store.setModuleReorderEnabled(true)
         store.setHomeModuleOrder(customHome)
@@ -158,6 +191,7 @@ class UiPrefsStoreTest {
         )
         val customTimetable = listOf(
             TimetableModuleId.TIMETABLE,
+            TimetableModuleId.PERSONAL_AGENDA,
             TimetableModuleId.TODO_SCHEDULE,
         )
 
