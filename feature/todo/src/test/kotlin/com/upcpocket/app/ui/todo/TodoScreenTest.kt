@@ -212,6 +212,52 @@ class TodoScreenTest {
     }
 
     @Test
+    fun `deadline wheel bottom sheet updates both time and date via capsules and saves`() {
+        val zone = ZoneId.systemDefault()
+        val initialDueAt = LocalDate.of(2035, 11, 29)
+            .atTime(9, 53)
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+        val original = task(
+            title = "轮盘截止测试",
+            createdAt = 10,
+            dueAt = initialDueAt,
+        )
+        val store = FakeTodoStore(listOf(original))
+        rule.setContent { MaterialTheme { TodoScreen(store = store) } }
+
+        rule.onNodeWithText("轮盘截止测试").performClick()
+        rule.onNodeWithTag("todo_due_time").performScrollTo().assertIsDisplayed()
+        performClickSemantics("todo_due_time")
+        waitForTag("todo_due_time_confirm")
+        rule.onNodeWithText("选择截止时间").assertIsDisplayed()
+        rule.onNodeWithTag("wheel_picker_date_capsule").assertTextEquals("2035年11月29日")
+        rule.onNodeWithTag("wheel_picker_time_capsule").assertTextEquals("09:53")
+
+        // Pick 10:54 on the wheel, then switch to date capsule and pick 30日.
+        rule.onNodeWithText("10").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText("54").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+        performClickSemantics("wheel_picker_date_capsule")
+        waitForTag("wheel_picker_day")
+        rule.onNodeWithText("30日").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
+
+        performClickSemantics("todo_due_time_confirm")
+        rule.waitForIdle()
+        performClickSemantics("todo_save")
+
+        rule.waitUntil(5_000) { store.current.single().revision == original.revision + 1 }
+        val expectedDueAt = LocalDate.of(2035, 11, 30)
+            .atTime(10, 54)
+            .atZone(zone)
+            .toInstant()
+            .toEpochMilli()
+        assertEquals(expectedDueAt, store.current.single().dueAt)
+    }
+
+    @Test
     fun `editor places reminder time controls under reminder row and due controls under due row`() {
         val zone = ZoneId.systemDefault()
         val reminderAt = LocalDate.of(2035, 11, 29)

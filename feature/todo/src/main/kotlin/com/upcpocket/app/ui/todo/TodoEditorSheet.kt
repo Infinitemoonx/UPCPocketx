@@ -524,37 +524,23 @@ fun TodoEditorSheet(
         }
     }
 
-    com.upcpocket.app.ui.components.CampusRetainedWindow(if (visible && showDueTime) Unit else null) { _, pickerVisible ->
-        val dueBase = dueAt ?: currentLocalMinute(zone)
-        val time = instantTime(dueBase, zone)
-        val timeState = rememberTimePickerState(
-            initialHour = time.hour,
-            initialMinute = time.minute,
-            is24Hour = true,
-        )
-        com.upcpocket.app.ui.components.CampusAlertDialog(
-            visible = pickerVisible,
-            onDismissRequest = { showDueTime = false },
-            title = { Text("选择截止时间") },
-            text = { TimePicker(state = timeState) },
-            confirmButton = {
-                com.upcpocket.app.ui.components.CampusTextButton(
-                    onClick = {
-                        dueAt = combine(
-                            instantDate(dueBase, zone),
-                            LocalTime.of(timeState.hour, timeState.minute),
-                            zone,
-                        )
-                        showDueTime = false
-                    },
-                    modifier = Modifier.testTag("todo_due_time_confirm"),
-                ) { Text("确定") }
-            },
-            dismissButton = {
-                com.upcpocket.app.ui.components.CampusTextButton(onClick = { showDueTime = false }) { Text("取消") }
-            },
-        )
+    val duePickerBase = remember(visible && showDueTime, dueAt) {
+        dueAt ?: currentLocalMinute(zone)
     }
+    com.upcpocket.app.ui.components.CampusDateTimeWheelSheet(
+        visible = visible && showDueTime,
+        title = "选择截止时间",
+        rowLabel = "截止",
+        initialDate = instantDate(duePickerBase, zone),
+        initialTime = instantTime(duePickerBase, zone),
+        onDismissRequest = { showDueTime = false },
+        onConfirm = { date, time ->
+            dueAt = combine(date, time, zone)
+            showDueTime = false
+        },
+        confirmTestTag = "todo_due_time_confirm",
+        cancelTestTag = "todo_due_time_cancel",
+    )
 
     com.upcpocket.app.ui.components.CampusRetainedWindow(if (visible && showReminderDate) Unit else null) { _, pickerVisible ->
         val reminder = reminderAt ?: currentLocalMinute(zone)
