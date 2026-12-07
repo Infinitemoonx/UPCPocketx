@@ -75,4 +75,5 @@ include(
     ":feature:curriculum",
     ":feature:weizhen",
     ":feature:learning-platforms",
+    ":feature:lostfound",
 )
