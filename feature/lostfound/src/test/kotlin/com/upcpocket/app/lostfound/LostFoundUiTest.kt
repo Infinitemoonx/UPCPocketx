@@ -9,7 +9,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -17,6 +16,7 @@ import com.upcpocket.app.lostfound.ui.LostFoundComposeScreen
 import com.upcpocket.app.lostfound.ui.LostFoundDetailScreen
 import com.upcpocket.app.lostfound.ui.LostFoundFeedContent
 import com.upcpocket.app.ui.theme.UpcPocketTheme
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziUser
 import java.io.File
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +36,13 @@ class LostFoundUiTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    private val sampleUser = XiaoshiziUser(
+        id = "u1",
+        username = "student_a",
+        nickname = "同学甲",
+        createdAtMillis = 1_700_000_000_000L,
+    )
+
     private fun samplePosts(): List<LostFoundPost> = listOf(
         LostFoundPost(
             id = "p1",
@@ -44,9 +51,9 @@ class LostFoundUiTest {
             description = "今天上午放在工科楼 B 座门口",
             campus = LostFoundCampus.TANGDAOWAN,
             location = "工科楼 B 座",
+            authorUserId = "u1",
             authorNickname = "同学甲",
             images = emptyList(),
-            contact = LostFoundContact(LostFoundContactType.WECHAT, "wx_sample_01", "下午有课可留言"),
             status = LostFoundStatus.OPEN,
             likeCount = 5,
             isLiked = false,
@@ -59,9 +66,9 @@ class LostFoundUiTest {
             description = "请联系核对学号领取",
             campus = LostFoundCampus.GUZHENKOU,
             location = "卓越楼大厅",
+            authorUserId = "u2",
             authorNickname = "同学乙",
             images = emptyList(),
-            contact = LostFoundContact(LostFoundContactType.QQ, "987654321"),
             status = LostFoundStatus.OPEN,
             likeCount = 12,
             isLiked = true,
@@ -89,6 +96,7 @@ class LostFoundUiTest {
         rule.onNodeWithText("捡到学生证一张").assertIsDisplayed()
         rule.onNodeWithText("同学甲").assertIsDisplayed()
         rule.onNodeWithText("5").assertIsDisplayed()
+        rule.onNodeWithTag("lostfound_compose_button").assertIsDisplayed()
 
         rule.onNodeWithTag("lostfound_filter_LOST").performClick()
         rule.waitForIdle()
@@ -97,7 +105,7 @@ class LostFoundUiTest {
     }
 
     @Test
-    fun `detail screen displays independent contact card and has no comments section`() {
+    fun `detail screen has no contact section or comments and shows manage actions only for author`() {
         val store = InMemoryLostFoundStore(samplePosts())
         store.selectPost("p1")
 
@@ -111,19 +119,25 @@ class LostFoundUiTest {
         }
 
         rule.onNodeWithText("寻找黑色雨伞").assertIsDisplayed()
-        rule.onNodeWithTag("lostfound_contact_section").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("联系方式").assertIsDisplayed()
-        rule.onNodeWithText("wx_sample_01").assertIsDisplayed()
-        rule.onNodeWithTag("lostfound_copy_contact").assertIsDisplayed()
-
-        // 严格确认没有任何评论功能
+        rule.onNodeWithTag("lostfound_contact_section").assertDoesNotExist()
+        assertTrue(rule.onAllNodesWithText("联系方式", substring = true).fetchSemanticsNodes().isEmpty())
         assertTrue(rule.onAllNodesWithText("评论", substring = true).fetchSemanticsNodes().isEmpty())
+
+        // 游客态不可见删改按钮
+        rule.onNodeWithTag("lostfound_detail_delete_button").assertDoesNotExist()
+
+        // 作者登录后可见删改按钮
+        store.setCurrentUser(sampleUser)
+        rule.waitForIdle()
+        rule.onNodeWithTag("lostfound_detail_delete_button").assertIsDisplayed()
+        rule.onNodeWithTag("lostfound_detail_status_button").assertIsDisplayed()
     }
 
     @Test
-    fun `compose screen validates required title and contact and submits successfully`() {
+    fun `compose screen requires login and submits without contact input`() {
         val store = InMemoryLostFoundStore(emptyList())
         var returned = false
+        var openedAuth = false
 
         rule.setContent {
             UpcPocketTheme {
@@ -131,9 +145,20 @@ class LostFoundUiTest {
                     store = store,
                     defaultCampus = { LostFoundCampus.TANGDAOWAN },
                     onBack = { returned = true },
+                    onOpenAuth = { openedAuth = true },
                 )
             }
         }
+
+        // 未登录应展示登录引导
+        rule.onNodeWithTag("lostfound_compose_login_required").assertIsDisplayed()
+        rule.onNodeWithText("去登录 / 注册").performClick()
+        rule.runOnIdle { assertTrue(openedAuth) }
+
+        // 登录后可填标题直接发布（无联系方式输入项）
+        store.setCurrentUser(sampleUser)
+        rule.waitForIdle()
+        rule.onNodeWithTag("lostfound_contact_input").assertDoesNotExist()
 
         // 未填标题直接发布应提示错误
         rule.onNodeWithTag("lostfound_submit_button").performClick()
@@ -141,24 +166,28 @@ class LostFoundUiTest {
         rule.onNodeWithTag("lostfound_compose_error").assertIsDisplayed()
 
         rule.onNodeWithTag("lostfound_title_input").performTextInput("捡到蓝牙耳机")
-        rule.onNodeWithTag("lostfound_contact_input").performTextInput("wx_finder_99")
         rule.onNodeWithTag("lostfound_submit_button").performClick()
         rule.waitForIdle()
 
         assertTrue(returned)
         assertEquals(1, store.currentPosts.size)
-        assertEquals("wx_finder_99", store.currentPosts.first().contact.value)
+        assertEquals("同学甲", store.currentPosts.first().authorNickname)
+        assertEquals("u1", store.currentPosts.first().authorUserId)
     }
 
     private class InMemoryLostFoundStore(initial: List<LostFoundPost>) : LostFoundStore {
         private val postsFlow = MutableStateFlow(initial)
         private val selectedFlow = MutableStateFlow<String?>(null)
-        private val nicknameFlow = MutableStateFlow("小石子同学")
+        private val userFlow = MutableStateFlow<XiaoshiziUser?>(null)
 
         val currentPosts: List<LostFoundPost> get() = postsFlow.value
         override val posts: Flow<List<LostFoundPost>> = postsFlow
         override val selectedPostId: StateFlow<String?> = selectedFlow
-        override val lastAuthorNickname: StateFlow<String> = nicknameFlow
+        override val currentUser: StateFlow<XiaoshiziUser?> = userFlow
+
+        fun setCurrentUser(user: XiaoshiziUser?) {
+            userFlow.value = user
+        }
 
         override fun selectPost(postId: String?) {
             selectedFlow.value = postId
@@ -171,6 +200,7 @@ class LostFoundUiTest {
             input: NewLostFoundPostInput,
             imageUris: List<Uri>,
         ): Result<LostFoundPost> {
+            val user = userFlow.value ?: return Result.failure(IllegalStateException("请先登录"))
             val created = LostFoundPost(
                 id = "created-${postsFlow.value.size + 1}",
                 type = input.type,
@@ -178,9 +208,9 @@ class LostFoundUiTest {
                 description = input.description.trim(),
                 campus = input.campus,
                 location = input.location.trim(),
-                authorNickname = input.authorNickname.trim().ifBlank { "小石子同学" },
+                authorUserId = user.id,
+                authorNickname = user.nickname,
                 images = emptyList(),
-                contact = input.contact,
                 status = LostFoundStatus.OPEN,
                 likeCount = 0,
                 isLiked = false,
@@ -191,8 +221,14 @@ class LostFoundUiTest {
         }
 
         override suspend fun toggleLike(postId: String) = Unit
-        override suspend fun setStatus(postId: String, status: LostFoundStatus) = Unit
-        override suspend fun deletePost(postId: String) = Unit
+        override suspend fun setStatus(postId: String, status: LostFoundStatus): Result<Unit> = Result.success(Unit)
+        override suspend fun deletePost(postId: String): Result<Unit> = Result.success(Unit)
+
+        override fun canManagePost(post: LostFoundPost): Boolean {
+            val user = userFlow.value ?: return false
+            return post.authorUserId == null || post.authorUserId == user.id
+        }
+
         override fun resolveImageFile(fileName: String): File? = null
     }
 }

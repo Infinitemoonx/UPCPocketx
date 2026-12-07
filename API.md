@@ -128,7 +128,9 @@ suspend fun authenticate(
 | [FocusService](feature/focus/src/main/kotlin/com/upcpocket/app/focus/FocusService.kt) | 本机计时/记录能力 | 独立于学校账号，Room 历史兼容 |
 | [ShiguangService](feature/shiguang/src/main/kotlin/com/upcpocket/app/shiguang/ShiguangService.kt) / [ServicePortalService](feature/service-portal/src/main/kotlin/com/upcpocket/app/serviceportal/ServicePortalService.kt) | 各自只读查询/分页与 UI 状态 | 失败、有效空、部分结果与登录回退分别表达 |
 | [JwxtService](feature/jwxt/src/main/kotlin/com/upcpocket/app/jwxt/JwxtService.kt) | `openSection`、`closeSection`、8 类子模块按需查询、`invalidateForAccount(scope)` | 建立会话前必先经 `/jsxsd/grxx/xsxx` `#xjkpTable` 学号核验；首版纯内存，换号/改密即清；单次失效最多重认证一次 |
-| [LostFoundStore](feature/lostfound/src/main/kotlin/com/upcpocket/app/lostfound/LostFoundService.kt) | `posts`、`createPost`、`toggleLike`、`setStatus`、`deletePost`、`resolveImageFile` | 本机 Room + 私有图片存储，独立于学校账号；推文含独立联系方式区域，无评论功能 |
+| [XiaoshiziAuthRepository](core/xiaoshizi-auth/src/main/kotlin/com/upcpocket/app/xiaoshizi/auth/XiaoshiziAuthRepository.kt) | `currentSession`、`currentUser`、`register`、`login`、`updateNickname`、`logout`、`addNicknameListener` | 小石子全局社区认证能力（路由 `xiaoshizi.auth`），由失物招领与美食评价共用，与学校账号隔离 |
+| [LostFoundStore](feature/lostfound/src/main/kotlin/com/upcpocket/app/lostfound/LostFoundService.kt) | `posts`、`createPost`、`toggleLike`、`setStatus`、`deletePost`、`resolveImageFile`、`canManagePost` | 对称 `LostFoundRepository` 契约 + 全局认证门禁，严格无评论功能 |
+| [FoodReviewStore](feature/foodreview/src/main/kotlin/com/upcpocket/app/foodreview/FoodReviewService.kt) | `canteensFor`、`stallsFor`、`observeStallSummary`、`searchStallSummaries`、`submitReview`、`toggleLike`、`deleteReview`、`canManageReview` | 两校区 5 餐厅 210 窗口索引与纯内存评价预览，对称 `FoodReviewRepository` 契约 + 全局认证门禁；后端契约见 [小石子后端指引](docs/design/xiaoshizi-backend-guide.md) |
 
 各能力键在所属 `*Plugin.kt` 中声明，修改前检查所有引用。稳定 route/entry/action/provider/Worker 标识也会被通知、桌面和系统持久化任务消费；修改需兼容策略，不能只改 UI 调用处。
 

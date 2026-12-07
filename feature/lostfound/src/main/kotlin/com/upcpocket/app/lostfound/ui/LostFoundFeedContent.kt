@@ -71,7 +71,6 @@ import com.upcpocket.app.ui.components.GlassNestedSurface
 import com.upcpocket.app.ui.components.LocalAdaptiveLayoutInfo
 import com.upcpocket.app.ui.components.WindowWidthClass
 import com.upcpocket.app.ui.components.adaptiveMaxWidth
-import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 private enum class LostFoundFilter(val label: String) {
@@ -96,9 +95,12 @@ fun LostFoundFeedContent(
     onOpenDetail: (String) -> Unit,
     onOpenCompose: () -> Unit,
     modifier: Modifier = Modifier,
+    showModuleTitle: Boolean = true,
+    onOpenAuth: () -> Unit = {},
     onClearSearch: (() -> Unit)? = null,
 ) {
     val allPosts by store.posts.collectAsStateWithLifecycle(initialValue = emptyList())
+    val currentUser by store.currentUser.collectAsStateWithLifecycle()
     var selectedFilterName by rememberSaveable { mutableStateOf(LostFoundFilter.ALL.name) }
     val selectedFilter = LostFoundFilter.entries.firstOrNull { it.name == selectedFilterName }
         ?: LostFoundFilter.ALL
@@ -155,7 +157,10 @@ fun LostFoundFeedContent(
             item(key = "lostfound_header", span = StaggeredGridItemSpan.FullLine) {
                 LostFoundSectionHeader(
                     postCount = allPosts.size,
-                    onOpenCompose = onOpenCompose,
+                    showModuleTitle = showModuleTitle,
+                    onOpenCompose = {
+                        if (currentUser != null) onOpenCompose() else onOpenAuth()
+                    },
                 )
             }
             item(key = "lostfound_filters", span = StaggeredGridItemSpan.FullLine) {
@@ -182,7 +187,7 @@ fun LostFoundFeedContent(
                         subtitle = if (isSearching) {
                             "换个关键词或筛选条件试试"
                         } else {
-                            "上传物品照片、描述与独立联系方式，方便校园同学及时联系你"
+                            "上传物品照片与描述，方便校园同学及时认领或归还"
                         },
                         icon = if (isSearching) Icons.Outlined.Search else Icons.Outlined.Collections,
                         actionLabel = when {
@@ -192,7 +197,7 @@ fun LostFoundFeedContent(
                         },
                         onAction = when {
                             normalizedQuery.isNotBlank() && onClearSearch != null -> onClearSearch
-                            !isSearching -> onOpenCompose
+                            !isSearching -> { { if (currentUser != null) onOpenCompose() else onOpenAuth() } }
                             else -> null
                         },
                     )
@@ -219,6 +224,7 @@ fun LostFoundFeedContent(
 @Composable
 private fun LostFoundSectionHeader(
     postCount: Int,
+    showModuleTitle: Boolean,
     onOpenCompose: () -> Unit,
 ) {
     Row(
@@ -232,20 +238,22 @@ private fun LostFoundSectionHeader(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            if (showModuleTitle) {
+                Text(
+                    text = "失物招领",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
-                text = "失物招领",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = if (postCount > 0) "共 $postCount 条图文 · 点击卡片查看联系方式" else "支持上传图文与独立联系方式",
+                text = if (postCount > 0) "共 $postCount 条图文" else "校园失物招领图文社区",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(8.dp))
         CampusButton(
             onClick = onOpenCompose,
             shape = CircleShape,
@@ -525,7 +533,7 @@ internal fun AuthorInitialAvatar(
         Color(0xFF9C5221),
         Color(0xFF2F5D8C),
     )
-    val bgColor = palette[abs(nickname.hashCode()) % palette.size]
+    val bgColor = palette[nickname.hashCode().mod(palette.size)]
     Box(
         modifier = modifier
             .size(size)

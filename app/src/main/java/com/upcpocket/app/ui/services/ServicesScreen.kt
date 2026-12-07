@@ -104,8 +104,9 @@ import com.upcpocket.app.ui.official.WeChatReservationHandoffDialog
 import com.upcpocket.app.ui.official.OfficialLink
 import com.upcpocket.app.ui.official.OfficialWebCatalog
 import com.upcpocket.app.ui.power.rememberGuzhenkouPowerHandoff
+import com.upcpocket.app.foodreview.FoodReviewStore
 import com.upcpocket.app.lostfound.LostFoundStore
-import com.upcpocket.app.lostfound.ui.LostFoundFeedContent
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziAuthRepository
 
 private enum class ServicesSectionTab(val label: String) {
     OFFICIAL("校园官方服务"),
@@ -136,9 +137,14 @@ fun ServicesScreen(
     onOpenRoute: (PluginRouteId) -> Unit,
     onOpenOfficialWeb: () -> Unit,
     onOpenLearningPlatforms: () -> Unit = {},
+    xiaoshiziAuth: XiaoshiziAuthRepository? = null,
+    onOpenXiaoshiziAuth: () -> Unit = {},
     lostFoundStore: LostFoundStore? = null,
     onOpenLostFoundDetail: (String) -> Unit = {},
     onOpenLostFoundCompose: () -> Unit = {},
+    foodReviewStore: FoodReviewStore? = null,
+    onOpenFoodStallDetail: (String) -> Unit = {},
+    onOpenFoodReviewCompose: (String) -> Unit = {},
     returnFocus: CampusBackFocus? = null,
     onNavigateFrom: (String, () -> Unit) -> Unit = { _, go -> go() },
 ) {
@@ -151,6 +157,10 @@ fun ServicesScreen(
         ?: ServicesSectionTab.OFFICIAL
     var query by rememberSaveable { mutableStateOf("") }
     var xiaoshiziQuery by rememberSaveable { mutableStateOf("") }
+    var foodReviewQuery by rememberSaveable { mutableStateOf("") }
+    var selectedXiaoshiziModuleName by rememberSaveable { mutableStateOf(XiaoshiziModule.LOST_FOUND.name) }
+    val selectedXiaoshiziModule = XiaoshiziModule.entries.firstOrNull { it.name == selectedXiaoshiziModuleName }
+        ?: XiaoshiziModule.LOST_FOUND
     var selectedFilterName by rememberSaveable { mutableStateOf(ServiceFilterTab.ALL.name) }
     var weChatHandoffLink by remember { mutableStateOf<OfficialLink?>(null) }
     val selectedFilter = ServiceFilterTab.entries.firstOrNull { it.name == selectedFilterName }
@@ -225,19 +235,33 @@ fun ServicesScreen(
     CampusSearchDock(
         motion = searchMotion,
         onCancel = {
-            if (selectedSection == ServicesSectionTab.OFFICIAL) query = ""
-            else xiaoshiziQuery = ""
+            when {
+                selectedSection == ServicesSectionTab.OFFICIAL -> query = ""
+                selectedXiaoshiziModule == XiaoshiziModule.LOST_FOUND -> xiaoshiziQuery = ""
+                else -> foodReviewQuery = ""
+            }
         },
         enabled = true,
         interactive = pageActive,
         field = { inputModifier ->
             TopBarSearchField(
-                query = if (selectedSection == ServicesSectionTab.OFFICIAL) query else xiaoshiziQuery,
-                onQueryChange = {
-                    if (selectedSection == ServicesSectionTab.OFFICIAL) query = it
-                    else xiaoshiziQuery = it
+                query = when {
+                    selectedSection == ServicesSectionTab.OFFICIAL -> query
+                    selectedXiaoshiziModule == XiaoshiziModule.LOST_FOUND -> xiaoshiziQuery
+                    else -> foodReviewQuery
                 },
-                placeholder = if (selectedSection == ServicesSectionTab.OFFICIAL) "搜索服务" else "搜索失物招领",
+                onQueryChange = {
+                    when {
+                        selectedSection == ServicesSectionTab.OFFICIAL -> query = it
+                        selectedXiaoshiziModule == XiaoshiziModule.LOST_FOUND -> xiaoshiziQuery = it
+                        else -> foodReviewQuery = it
+                    }
+                },
+                placeholder = when {
+                    selectedSection == ServicesSectionTab.OFFICIAL -> "搜索服务"
+                    selectedXiaoshiziModule == XiaoshiziModule.LOST_FOUND -> "搜索失物招领"
+                    else -> "搜索餐厅、楼层或窗口"
+                },
                 modifier = inputModifier,
             )
         },
@@ -307,41 +331,28 @@ fun ServicesScreen(
                     )
                 }
                 if (selectedSection == ServicesSectionTab.XIAOSHIZI) {
-                    Box(
+                    XiaoshiziSection(
+                        selectedModule = selectedXiaoshiziModule,
+                        onSelectModule = { selectedXiaoshiziModuleName = it.name },
+                        preferredCampus = preferredCampus,
+                        lostFoundQuery = xiaoshiziQuery,
+                        foodReviewQuery = foodReviewQuery,
+                        dockClearance = dockClearance,
+                        authRepository = xiaoshiziAuth,
+                        lostFoundStore = lostFoundStore,
+                        foodReviewStore = foodReviewStore,
+                        onOpenXiaoshiziAuth = onOpenXiaoshiziAuth,
+                        onOpenLostFoundDetail = onOpenLostFoundDetail,
+                        onOpenLostFoundCompose = onOpenLostFoundCompose,
+                        onClearLostFoundSearch = { xiaoshiziQuery = "" },
+                        onOpenFoodStallDetail = onOpenFoodStallDetail,
+                        onOpenFoodReviewCompose = onOpenFoodReviewCompose,
+                        onClearFoodReviewSearch = { foodReviewQuery = "" },
+                        onNavigateFrom = onNavigateFrom,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                    ) {
-                        if (lostFoundStore != null) {
-                            LostFoundFeedContent(
-                                store = lostFoundStore,
-                                searchQuery = xiaoshiziQuery,
-                                dockClearance = dockClearance,
-                                topPadding = 4.dp,
-                                onOpenDetail = { postId ->
-                                    onNavigateFrom("services:lostfound:$postId") {
-                                        onOpenLostFoundDetail(postId)
-                                    }
-                                },
-                                onOpenCompose = {
-                                    onNavigateFrom("services:lostfound:compose", onOpenLostFoundCompose)
-                                },
-                                onClearSearch = { xiaoshiziQuery = "" },
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .adaptiveMaxWidth(adaptive.dashboardMaxWidth)
-                                    .padding(horizontal = adaptive.horizontalPadding, vertical = 16.dp),
-                            ) {
-                                EmptyStateCard(
-                                    title = "小石子失物招领暂不可用",
-                                    subtitle = "当前模块未启用，请稍后重试",
-                                    icon = Icons.Outlined.Search,
-                                )
-                            }
-                        }
-                    }
+                    )
                 } else {
                     Box(
                         modifier = Modifier

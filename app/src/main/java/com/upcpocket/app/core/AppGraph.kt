@@ -43,9 +43,16 @@ import com.upcpocket.app.grades.GradesPlugin
 import com.upcpocket.app.jwxt.JwxtCapabilities
 import com.upcpocket.app.jwxt.JwxtPlugin
 import com.upcpocket.app.learning.LearningAssignmentsPlugin
+import com.upcpocket.app.foodreview.FoodReviewCapabilities
+import com.upcpocket.app.foodreview.FoodReviewPlugin
+import com.upcpocket.app.foodreview.FoodReviewStore
 import com.upcpocket.app.lostfound.LostFoundCapabilities
 import com.upcpocket.app.lostfound.LostFoundPlugin
 import com.upcpocket.app.lostfound.LostFoundStore
+import com.upcpocket.app.xiaoshizi.auth.InMemoryXiaoshiziAuthRepository
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziAuthCapabilities
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziAuthPlugin
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziAuthRepository
 import com.upcpocket.app.data.library.LibraryUser
 import com.upcpocket.app.data.prefs.SchoolSessionStore
 import com.upcpocket.app.library.ChaoxingAccountAuthResult
@@ -586,10 +593,27 @@ object AppGraph {
             OfficialWebCatalog.open(context, OfficialWebCatalog.academicSystem)
         }
 
+    /**
+     * 小石子社区全局认证仓库，由「失物招领」与「美食评价」共用，与学校统一认证账号完全隔离。
+     */
+    private val xiaoshiziAuthRepository: XiaoshiziAuthRepository by lazy {
+        InMemoryXiaoshiziAuthRepository()
+    }
+
+    private fun createXiaoshiziAuthPlugin(): XiaoshiziAuthPlugin =
+        XiaoshiziAuthPlugin(authRepository = xiaoshiziAuthRepository)
+
     private fun createLostFoundPlugin(): LostFoundPlugin =
         LostFoundPlugin(
             context = appContext,
+            authRepository = xiaoshiziAuthRepository,
             defaultCampus = { uiPrefsStore.initialLostFoundCampus() },
+        )
+
+    private fun createFoodReviewPlugin(): FoodReviewPlugin =
+        FoodReviewPlugin(
+            authRepository = xiaoshiziAuthRepository,
+            defaultCampus = { uiPrefsStore.initialFoodReviewCampus() },
         )
 
     internal fun createHostPluginRuntime(): PluginRuntime =
@@ -611,7 +635,9 @@ object AppGraph {
             runtime.register(CurriculumPlugin.DESCRIPTOR) { createCurriculumPlugin() }
             runtime.register(WeizhenPlugin.DESCRIPTOR) { WeizhenPlugin(appContext, account) }
             runtime.register(LearningAssignmentsPlugin.DESCRIPTOR) { LearningAssignmentsPlugin(appContext) }
+            runtime.register(XiaoshiziAuthPlugin.DESCRIPTOR) { createXiaoshiziAuthPlugin() }
             runtime.register(LostFoundPlugin.DESCRIPTOR) { createLostFoundPlugin() }
+            runtime.register(FoodReviewPlugin.DESCRIPTOR) { createFoodReviewPlugin() }
         }
 
     private val pluginCoordinator: HostPluginCoordinator by lazy {
@@ -673,9 +699,17 @@ object AppGraph {
     val personalScheduleStoreOrNull: PersonalScheduleStore?
         get() = activePlugins.capability(TodoCapabilities.personalSchedule)
 
+    /** 小石子全局认证仓库；缺失时小石子社区账号入口不可用。 */
+    val xiaoshiziAuthOrNull: XiaoshiziAuthRepository?
+        get() = activePlugins.capability(XiaoshiziAuthCapabilities.repository)
+
     /** 小石子失物招领存储；缺失时服务页「小石子」栏目展示降级空态。 */
     val lostFoundStoreOrNull: LostFoundStore?
         get() = activePlugins.capability(LostFoundCapabilities.store)
+
+    /** 小石子美食评价存储；缺失时服务页「小石子」栏目展示降级空态。 */
+    val foodReviewStoreOrNull: FoodReviewStore?
+        get() = activePlugins.capability(FoodReviewCapabilities.store)
 
     /**
      * 启动装配；由 Application 在设置 Context 后调用。

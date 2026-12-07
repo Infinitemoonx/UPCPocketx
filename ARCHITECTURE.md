@@ -28,7 +28,7 @@ flowchart TD
 
 ## 模块与依赖
 
-[settings.gradle.kts](settings.gradle.kts) 当前包含 27 个模块，包括 app、8 个 core 和 18 个 feature。表中依赖只列仓库内部直接 project 依赖。
+[settings.gradle.kts](settings.gradle.kts) 当前包含 29 个模块，包括 app、9 个 core 和 19 个 feature。表中依赖只列仓库内部直接 project 依赖。
 
 | 模块 | 职责 | 内部直接依赖 |
 | --- | --- | --- |
@@ -41,6 +41,7 @@ flowchart TD
 | `core:upc-auth` | UPC CAS 与各业务认证适配，短期使用凭据 | account、account-api、platform |
 | `core:platform` | 基础加密、账号脱敏、固定诊断模型 | 无 |
 | `core:designsystem` | Compose 主题、通用 UI、RemoteViews 支持 | 无 |
+| `core:xiaoshizi-auth` | 小石子社区全局账号登录/注册/昵称管理（与学校统一认证完全隔离） | designsystem、plugin-api、plugin-ui |
 | `feature:card` | 余额/流水/充值协议与状态、页面、余额组件渲染 | account-api、designsystem、platform、plugin-api、plugin-ui |
 | `feature:power` | 唐岛湾与古镇口西区本科生电量原生只读查询、输入、快照与组件渲染；古镇口缴费页仍交外部浏览器 | Core campus、account-api、designsystem、platform、plugin-api、plugin-ui |
 | `feature:classroom` | 两校区公开空教室查询、缓存、条件与页面；表单字段和结果解析委托 Core classroom | Core classroom、designsystem、platform、plugin-api、plugin-ui |
@@ -58,7 +59,8 @@ flowchart TD
 | `feature:jwxt` | 强智本科教务（`jwxt.upc.edu.cn`）只读工作台与 8 类按需查询，纯内存会话与学号核验 | account-api、upc-auth、designsystem、platform、plugin-api、plugin-ui |
 | `feature:weizhen` | 惟真学堂课程进度、专用 WebView 与账号归属的本地待办 | account-api、designsystem、plugin-api、plugin-ui |
 | `feature:learning-platforms` | 课堂派、学习通和标准雨课堂的本机作业清单与平台跳转 | Core campus、designsystem、plugin-api、plugin-ui |
-| `feature:lostfound` | 小石子失物招领本机图文瀑布流、独立联系方式展示与发布/详情页（无评论） | designsystem、plugin-api、plugin-ui |
+| `feature:lostfound` | 小石子失物招领图文瀑布流、发布/详情页（无评论），消费全局 `xiaoshizi-auth` | designsystem、plugin-api、plugin-ui、xiaoshizi-auth |
+| `feature:foodreview` | 小石子美食评价两校区 5 餐厅 14 层 210 窗口多级/全文索引与纯内存评价预览（无数据库），消费全局 `xiaoshizi-auth` | designsystem、plugin-api、plugin-ui、xiaoshizi-auth |
 
 feature 之间不相互依赖，core 不依赖 app/feature，业务 feature 不依赖账号实现。card 的认证适配由宿主注入，表中的五个 feature 通过 `upc-auth` 使用相应认证契约。`platform` 不承载课程、余额或图书馆业务实体。[checkModuleBoundaries](build.gradle.kts) 检查 Gradle 依赖方向和指定核心白名单。
 
@@ -190,7 +192,9 @@ sequenceDiagram
 | 图书馆会话/隐藏偏好 | library；会话密文/内存、独立 DataStore 偏好 | 会话绑定账号；个人隐藏按系统/馆区/房间/座位隔离且换号保留 |
 | 专注数据 | focus；Room `upcpocket.db` v1 | 保留停用课表表结构及实体兼容，不清库、不擅自删表 |
 | 待办、截止、排序与提醒 revision | todo 的 Room `upcpocket-todo.db` | 2.1.0 使用 v2，v1 → v2 添加可空截止。2.1.1 开发版 v3 新增任务排序和模式记录，保留原任务表及提醒状态。Alarm 和通知可从任务重建，旧动作按 taskId 与 revision 拒绝。 |
-| 小石子失物招领图文 | lostfound 的 Room `upcpocket-lostfound.db` v1 与私有 `noBackupFilesDir/lostfound/images/` | 本机图文推文、图片宽高比、点赞状态与独立联系方式，独立于学校账号，换号/删号不清除；删除推文时同步清理关联图片文件 |
+| 小石子社区账号 | xiaoshizi-auth 纯内存会话（不建本地数据库，与学校账号隔离） | 失物招领与美食评价共用，后端接入规范见 [小石子后端指引](docs/design/xiaoshizi-backend-guide.md) |
+| 小石子失物招领图文 | lostfound 的 Room `upcpocket-lostfound.db` v3 与私有 `noBackupFilesDir/lostfound/images/` | 本机图文推文、图片宽高比与点赞状态，独立于学校账号，换号/删号不清除；v1 → v2 → v3 迁移移除已解耦的本地用户表并保留既有推文；删除推文时同步清理关联图片文件 |
+| 小石子美食评价 | foodreview 纯内存状态（不建本地数据库） | 静态目录覆盖唐岛湾（荟萃苑/玉兰苑 3 层、唐岛湾 2 层）与古镇口（灵山湾/珠山湾 3 层）共 210 窗口；临时评价驻留内存，后端契约见 [小石子后端指引](docs/design/xiaoshizi-backend-guide.md) |
 | 个人日程与起止时点 | todo 的 Room `upcpocket-todo.db` v4，独立 `personal_schedules` 表 | `3 → 4` 追加日程表与时间索引。个人日程和其 `revision` 独立于待办与学校账号。 |
 | 惟真学堂课程进度与手动待办 | weizhen 的账号归属私有文件 | 换号或删号清理课程进度。手动待办按本机账号归属显示并保留；失败或不完整读取保留上次成功进度 |
 | 学习平台手动作业 | learning-platforms 的独立本机文件 | 学校账号修改或删除后保留。编辑与删除均在作业清单内完成 |

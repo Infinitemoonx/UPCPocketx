@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -17,6 +18,7 @@ import com.upcpocket.app.account.api.SchoolAccountStatus
 import com.upcpocket.app.data.prefs.TodoHostPlacement
 import com.upcpocket.app.plugin.ui.PluginSectionHost
 import com.upcpocket.app.ui.theme.UpcPocketTheme
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziUser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -241,6 +243,44 @@ class SettingsScreenTest {
         assertTrue(opened)
         rule.onNodeWithText("首页纪念日").assertDoesNotExist()
         rule.onNodeWithText("允许拖动卡片").assertDoesNotExist()
+    }
+
+    @Test
+    fun `xiaoshizi account card appears below school account and opens auth screen`() {
+        var openedXiaoshiziAuth = false
+        rule.setContent {
+            UpcPocketTheme {
+                SettingsScreen(
+                    accountState = SchoolAccountState(
+                        status = SchoolAccountStatus.SAVED_UNVERIFIED,
+                        generation = AccountGeneration(10),
+                        maskedAccount = "2026***01",
+                    ),
+                    schoolSections = emptyList(),
+                    sectionHost = FakeSectionHost(),
+                    onBack = {},
+                    onOpenAccount = {},
+                    xiaoshiziUser = XiaoshiziUser(
+                        id = "u1",
+                        username = "xiaoshizi_test",
+                        nickname = "小石子同学",
+                        createdAtMillis = 1_700_000_000_000L,
+                    ),
+                    onOpenXiaoshiziAccount = { openedXiaoshiziAuth = true },
+                    onOpenAppearance = {},
+                    onOpenWidgets = {},
+                    onOpenOfficialWeb = {},
+                    onOpenAbout = {},
+                )
+            }
+        }
+
+        val schoolBounds = rule.onNodeWithText("学校账号").fetchSemanticsNode().boundsInRoot
+        val xiaoshiziBounds = rule.onNodeWithText("小石子账号").fetchSemanticsNode().boundsInRoot
+        assertTrue(xiaoshiziBounds.top > schoolBounds.bottom)
+        rule.onNodeWithText("小石子同学 · @xiaoshizi_test").assertIsDisplayed()
+        rule.onNodeWithTag("settings_xiaoshizi_account_card").performClick()
+        assertTrue(openedXiaoshiziAuth)
     }
 
     private class FakeSectionHost : PluginSectionHost {

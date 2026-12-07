@@ -188,7 +188,6 @@ internal fun HomeHeroHeader(
         bannerScene.isNight || isUpcDark -> Color(0xFFD4DEE9)
         else -> Color(0xFF1D496E)
     }
-    val isUpcLightNight = isUpc && !isDark && bannerScene?.isNight == true
     val anniversaryTitleColor = if (bannerScene == null) {
         MaterialTheme.colorScheme.onSurfaceVariant
     } else {
@@ -230,7 +229,6 @@ internal fun HomeHeroHeader(
                     .lodyBackdropSource(heroBackdrop)
                     .drawBannerBottomFade(
                         isUpc = isUpc,
-                        isUpcLightNight = isUpcLightNight,
                         isTablet = isTablet,
                         fadeTargetColor = fadeTargetColor,
                     ),
@@ -507,7 +505,6 @@ private fun Modifier.drawUpcAmbientHeaderWash(dark: Boolean): Modifier = drawWit
 /** 将头图底缘渐隐到底层页面背景；标准/石油风格直接叠加渐变色以消除离屏渲染层。 */
 private fun Modifier.drawBannerBottomFade(
     isUpc: Boolean,
-    isUpcLightNight: Boolean,
     isTablet: Boolean,
     fadeTargetColor: Color?,
 ): Modifier {
@@ -519,29 +516,15 @@ private fun Modifier.drawBannerBottomFade(
     }
     if (fadeTargetColor != null && fadeTargetColor != Color.Transparent) {
         return drawWithCache {
-            val fadeOverlayBrush = if (isUpcLightNight) {
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color.Transparent,
-                        0.48f to Color.Transparent,
-                        0.68f to fadeTargetColor.copy(alpha = 0.72f),
-                        0.86f to fadeTargetColor.copy(alpha = 0.94f),
-                        1f to fadeTargetColor,
-                    ),
-                    startY = 0f,
-                    endY = size.height,
-                )
-            } else {
-                Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0f to Color.Transparent,
-                        fadeStart to Color.Transparent,
-                        1f to fadeTargetColor,
-                    ),
-                    startY = 0f,
-                    endY = size.height,
-                )
-            }
+            val fadeOverlayBrush = Brush.verticalGradient(
+                colorStops = arrayOf(
+                    0f to Color.Transparent,
+                    fadeStart to Color.Transparent,
+                    1f to fadeTargetColor,
+                ),
+                startY = 0f,
+                endY = size.height,
+            )
             onDrawWithContent {
                 drawContent()
                 drawRect(brush = fadeOverlayBrush)

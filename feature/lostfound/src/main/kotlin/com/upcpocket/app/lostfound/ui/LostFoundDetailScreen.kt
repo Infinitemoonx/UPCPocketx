@@ -1,10 +1,8 @@
 package com.upcpocket.app.lostfound.ui
 
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,12 +36,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContactPhone
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,10 +60,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,8 +70,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.upcpocket.app.designsystem.usesLodyGlass
-import com.upcpocket.app.lostfound.LostFoundContact
-import com.upcpocket.app.lostfound.LostFoundContactType
 import com.upcpocket.app.lostfound.LostFoundImage
 import com.upcpocket.app.lostfound.LostFoundPost
 import com.upcpocket.app.lostfound.LostFoundStatus
@@ -89,10 +80,8 @@ import com.upcpocket.app.ui.components.CampusButton
 import com.upcpocket.app.ui.components.CampusIconButton
 import com.upcpocket.app.ui.components.CampusOutlinedButton
 import com.upcpocket.app.ui.components.CampusTextButton
-import com.upcpocket.app.ui.components.CampusTonalButton
 import com.upcpocket.app.ui.components.CampusTopAppBar
 import com.upcpocket.app.ui.components.EmptyStateCard
-import com.upcpocket.app.ui.components.GlassCard
 import com.upcpocket.app.ui.components.GlassSnackbarHost
 import com.upcpocket.app.ui.components.LocalAdaptiveLayoutInfo
 import com.upcpocket.app.ui.components.RelativeTime
@@ -110,7 +99,7 @@ import kotlinx.coroutines.launch
 /**
  * 失物招领推文详情页。
  *
- * 包含多图轮播、物品图文信息与视觉独立的联系方式展示区；严格不包含评论功能。
+ * 包含多图轮播与物品图文信息；严格不包含评论功能。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -120,13 +109,13 @@ fun LostFoundDetailScreen(
     postIdOverride: String? = null,
 ) {
     val selectedId by store.selectedPostId.collectAsStateWithLifecycle()
+    val currentUser by store.currentUser.collectAsStateWithLifecycle()
     val targetId = postIdOverride ?: selectedId
     val post by remember(targetId, store) {
         if (targetId == null) flowOf(null) else store.observePost(targetId)
     }.collectAsStateWithLifecycle(initialValue = null)
 
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val snackbarBackdrop = rememberGlassSnackbarBackdrop()
@@ -192,7 +181,10 @@ fun LostFoundDetailScreen(
                     },
                     actions = {
                         val current = post
-                        if (current != null) {
+                        val canManage = remember(current, currentUser) {
+                            current != null && store.canManagePost(current)
+                        }
+                        if (current != null && canManage) {
                             val nextStatus = if (current.status == LostFoundStatus.OPEN) {
                                 LostFoundStatus.RESOLVED
                             } else {
@@ -202,11 +194,17 @@ fun LostFoundDetailScreen(
                                 onClick = {
                                     scope.launch {
                                         store.setStatus(current.id, nextStatus)
-                                        snackbarHostState.showSnackbar(
-                                            if (nextStatus == LostFoundStatus.RESOLVED) "已标记为找到" else "已恢复为进行中",
-                                        )
+                                            .onSuccess {
+                                                snackbarHostState.showSnackbar(
+                                                    if (nextStatus == LostFoundStatus.RESOLVED) "已标记为找到" else "已恢复为进行中",
+                                                )
+                                            }
+                                            .onFailure { err ->
+                                                snackbarHostState.showSnackbar(err.message ?: "操作失败")
+                                            }
                                     }
                                 },
+                                modifier = Modifier.testTag("lostfound_detail_status_button"),
                             ) {
                                 Icon(
                                     imageVector = if (current.status == LostFoundStatus.OPEN) {
@@ -217,7 +215,10 @@ fun LostFoundDetailScreen(
                                     contentDescription = if (current.status == LostFoundStatus.OPEN) "标记已找到" else "重新开启",
                                 )
                             }
-                            CampusIconButton(onClick = { showDeleteConfirm = true }) {
+                            CampusIconButton(
+                                onClick = { showDeleteConfirm = true },
+                                modifier = Modifier.testTag("lostfound_detail_delete_button"),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.DeleteOutline,
                                     contentDescription = "删除推文",
@@ -354,28 +355,6 @@ fun LostFoundDetailScreen(
                             }
                         }
 
-                        // 推文内独立的联系方式展示区域
-                        LostFoundContactCard(
-                            contact = current.contact,
-                            onCopy = {
-                                clipboard.setText(AnnotatedString(current.contact.value))
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("已复制${current.contact.type.label}联系方式")
-                                }
-                            },
-                            onDial = if (current.contact.type == LostFoundContactType.PHONE) {
-                                {
-                                    val dialIntent = Intent(
-                                        Intent.ACTION_DIAL,
-                                        Uri.parse("tel:${Uri.encode(current.contact.value)}"),
-                                    )
-                                    runCatching { context.startActivity(dialIntent) }
-                                }
-                            } else {
-                                null
-                            },
-                        )
-
                         Spacer(Modifier.height(12.dp))
                     }
                 }
@@ -395,7 +374,10 @@ fun LostFoundDetailScreen(
                         showDeleteConfirm = false
                         scope.launch {
                             store.deletePost(current.id)
-                            onBack()
+                                .onSuccess { onBack() }
+                                .onFailure { err ->
+                                    snackbarHostState.showSnackbar(err.message ?: "删除失败")
+                                }
                         }
                     },
                 ) {
@@ -472,115 +454,6 @@ private fun DetailImageCarousel(
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LostFoundContactCard(
-    contact: LostFoundContact,
-    onCopy: () -> Unit,
-    onDial: (() -> Unit)? = null,
-) {
-    val scheme = MaterialTheme.colorScheme
-    GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(
-                width = 1.dp,
-                color = scheme.primary.copy(alpha = 0.28f),
-                shape = MaterialTheme.shapes.large,
-            )
-            .testTag("lostfound_contact_section"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(scheme.primaryContainer.copy(alpha = 0.24f))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContactPhone,
-                        contentDescription = null,
-                        tint = scheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = "联系方式",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurface,
-                    )
-                }
-                StatusPill(
-                    text = contact.type.label,
-                    containerColor = scheme.primary.copy(alpha = 0.14f),
-                    contentColor = scheme.primary,
-                )
-            }
-
-            HorizontalDivider(color = scheme.outlineVariant.copy(alpha = 0.4f))
-
-            SelectionContainer {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = contact.value,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = scheme.onSurface,
-                        modifier = Modifier.testTag("lostfound_contact_value"),
-                    )
-                    if (contact.note.isNotBlank()) {
-                        Text(
-                            text = "备注：${contact.note}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CampusTonalButton(
-                    onClick = onCopy,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("lostfound_copy_contact"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("复制联系方式")
-                }
-                if (onDial != null) {
-                    CampusOutlinedButton(
-                        onClick = onDial,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Phone,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("拨打电话")
-                    }
-                }
             }
         }
     }
@@ -683,12 +556,7 @@ private fun buildShareText(post: LostFoundPost): String = buildString {
     append("【小石子·${post.type.fullLabel}】${post.title}\n")
     append("校区：${post.campus.label}")
     if (post.location.isNotBlank()) append(" · ${post.location}")
-    append("\n")
     if (post.description.isNotBlank()) {
-        append("${post.description}\n")
-    }
-    append("联系方式（${post.contact.type.label}）：${post.contact.value}")
-    if (post.contact.note.isNotBlank()) {
-        append("（${post.contact.note}）")
+        append("\n${post.description}")
     }
 }

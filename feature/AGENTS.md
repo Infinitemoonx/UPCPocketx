@@ -19,7 +19,8 @@
 | `service-portal` | [ServicePortalService.kt](service-portal/src/main/kotlin/com/upcpocket/app/serviceportal/ServicePortalService.kt) | 只读指南/待处理/在办；[接入计划与边界](../docs/research/ezt-integration-plan-20261113.md) |
 | `directory` | [DirectoryPlugin.kt](directory/src/main/kotlin/com/upcpocket/app/directory/DirectoryPlugin.kt) | 办公单位与延迟加载的学院教师名录（严禁个人通讯方式，外链限 `https://*.upc.edu.cn`） |
 | `curriculum` | [CurriculumPlugin.kt](curriculum/src/main/kotlin/com/upcpocket/app/curriculum/CurriculumPlugin.kt) | 免登录离线培养方案 v2（分片懒加载 + 共享课程字典 + 通识选修快照 + 四子视图），严禁依赖 `jwxt` 或 `core:account`，外链限 `https://*.upc.edu.cn` |
-| `lostfound` | [LostFoundPlugin.kt](lostfound/src/main/kotlin/com/upcpocket/app/lostfound/LostFoundPlugin.kt) | 小石子失物招领（本机 Room + 私有图片 + 独立联系方式展示，无评论功能），独立于学校账号 |
+| `lostfound` | [LostFoundPlugin.kt](lostfound/src/main/kotlin/com/upcpocket/app/lostfound/LostFoundPlugin.kt) | 小石子失物招领（对称 `LostFoundRepository` + 全局 `core:xiaoshizi-auth` 门禁，无评论功能），独立于学校账号 |
+| `foodreview` | [FoodReviewPlugin.kt](foodreview/src/main/kotlin/com/upcpocket/app/foodreview/FoodReviewPlugin.kt) | 小石子美食评价（两校区 5 餐厅 210 窗口多级/全文索引 + 纯内存预览 + 全局 `core:xiaoshizi-auth` 门禁，无本地数据库）；[后端指引](../docs/design/xiaoshizi-backend-guide.md) |
 
 ## 业务共同约束
 

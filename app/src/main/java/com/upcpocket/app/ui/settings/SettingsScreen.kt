@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,6 +36,7 @@ import com.upcpocket.app.ui.components.GlassTopAppBar as TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.upcpocket.app.account.api.SchoolAccountState
@@ -52,6 +54,7 @@ import com.upcpocket.app.ui.components.SectionHeader
 import com.upcpocket.app.ui.components.lody.LodyGlassScaffold
 import com.upcpocket.app.ui.theme.LocalUiStyle
 import com.upcpocket.app.ui.components.adaptiveMaxWidth
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziUser
 
 /**
  * 全应用唯一设置入口；不是每项功能唯一快捷入口（校园网页、学习统计仍有各自的快捷路径）。
@@ -73,6 +76,8 @@ fun SettingsScreen(
     onOpenHomeSettings: () -> Unit = {},
     onBack: () -> Unit,
     onOpenAccount: () -> Unit,
+    xiaoshiziUser: XiaoshiziUser? = null,
+    onOpenXiaoshiziAccount: (() -> Unit)? = null,
     onOpenAppearance: () -> Unit,
     onOpenWidgets: () -> Unit,
     onOpenOfficialWeb: () -> Unit,
@@ -115,6 +120,13 @@ fun SettingsScreen(
                 state = accountState,
                 onClick = onOpenAccount,
             )
+
+            if (onOpenXiaoshiziAccount != null) {
+                XiaoshiziAccountCard(
+                    user = xiaoshiziUser,
+                    onClick = onOpenXiaoshiziAccount,
+                )
+            }
 
             SectionHeader(
                 title = "校园",
@@ -286,6 +298,54 @@ private fun AccountCard(
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     maxLines = if (state.cleanupRequired || state.errorCode != null) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun XiaoshiziAccountCard(
+    user: XiaoshiziUser?,
+    onClick: () -> Unit,
+) {
+    GlassCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_xiaoshizi_account_card"),
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconBadge(
+                icon = Icons.Outlined.PersonOutline,
+                contentDescription = null,
+                size = 38.dp,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text("小石子账号", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = if (user != null) {
+                        "${user.nickname} · @${user.username}"
+                    } else {
+                        "未登录 · 用于失物招领与美食评价"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

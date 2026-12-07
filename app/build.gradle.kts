@@ -185,6 +185,7 @@ dependencies {
     implementation(project(":core:plugin-api"))
     implementation(project(":core:plugin-runtime"))
     implementation(project(":core:plugin-ui"))
+    implementation(project(":core:xiaoshizi-auth"))
     implementation(project(":feature:card"))
     implementation(project(":feature:power"))
     implementation(project(":feature:classroom"))
@@ -203,6 +204,7 @@ dependencies {
     implementation(project(":feature:weizhen"))
     implementation(project(":feature:learning-platforms"))
     implementation(project(":feature:lostfound"))
+    implementation(project(":feature:foodreview"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

@@ -151,8 +151,11 @@ import com.upcpocket.app.directory.DirectoryPlugin
 import com.upcpocket.app.focus.FOCUS_MAIN_ROUTE
 import com.upcpocket.app.focus.FOCUS_STATS_ROUTE
 import com.upcpocket.app.jwxt.JwxtPlugin
+import com.upcpocket.app.foodreview.FOOD_REVIEW_COMPOSE_ROUTE
+import com.upcpocket.app.foodreview.FOOD_REVIEW_DETAIL_ROUTE
 import com.upcpocket.app.lostfound.LOST_FOUND_COMPOSE_ROUTE
 import com.upcpocket.app.lostfound.LOST_FOUND_DETAIL_ROUTE
+import com.upcpocket.app.xiaoshizi.auth.XIAOSHIZI_AUTH_ROUTE
 import com.upcpocket.app.plugin.ui.LocalDockClearance
 import com.upcpocket.app.plugin.ui.LocalPluginPageActive
 import com.upcpocket.app.plugin.ui.PluginBottomNav
@@ -318,6 +321,8 @@ fun AppNav(
     val powerService = AppGraph.powerServiceOrNull
     val todoStore = AppGraph.todoStoreOrNull
     val lostFoundStore = AppGraph.lostFoundStoreOrNull
+    val foodReviewStore = AppGraph.foodReviewStoreOrNull
+    val xiaoshiziAuth = AppGraph.xiaoshiziAuthOrNull
     val context = LocalContext.current
     val personalScheduleStore = AppGraph.personalScheduleStoreOrNull
     // 日程编辑请求跨配置变更与进程重建保存；同一时刻只保留一个请求，
@@ -851,7 +856,9 @@ fun AppNav(
                     else currentRoute in setOf(
                         AppRoutes.APPEARANCE, AppRoutes.OFFICIAL_WEB, AppRoutes.LEARNING_PLATFORMS,
                         AppRoutes.ABOUT, "classroom.free", "floorplan.home", "directory.home", "curriculum.home",
+                        XIAOSHIZI_AUTH_ROUTE.value,
                         LOST_FOUND_COMPOSE_ROUTE.value, LOST_FOUND_DETAIL_ROUTE.value,
+                        FOOD_REVIEW_DETAIL_ROUTE.value, FOOD_REVIEW_COMPOSE_ROUTE.value,
                     ),
                 enabled = reducedMotion,
                 securityKey = accountState to foreground,
@@ -1047,6 +1054,10 @@ fun AppNav(
                                                     launchSingleTop = true
                                                 }
                                             },
+                                            xiaoshiziAuth = xiaoshiziAuth,
+                                            onOpenXiaoshiziAuth = {
+                                                pageHost.open(XIAOSHIZI_AUTH_ROUTE)
+                                            },
                                             lostFoundStore = lostFoundStore,
                                             onOpenLostFoundDetail = { postId ->
                                                 lostFoundStore?.selectPost(postId)
@@ -1054,6 +1065,15 @@ fun AppNav(
                                             },
                                             onOpenLostFoundCompose = {
                                                 pageHost.open(LOST_FOUND_COMPOSE_ROUTE)
+                                            },
+                                            foodReviewStore = foodReviewStore,
+                                            onOpenFoodStallDetail = { stallId ->
+                                                foodReviewStore?.selectStall(stallId)
+                                                pageHost.open(FOOD_REVIEW_DETAIL_ROUTE)
+                                            },
+                                            onOpenFoodReviewCompose = { stallId ->
+                                                foodReviewStore?.selectStall(stallId)
+                                                pageHost.open(FOOD_REVIEW_COMPOSE_ROUTE)
                                             },
                                         )
                                         else -> {
@@ -1147,6 +1167,8 @@ fun AppNav(
                     }
                 composable(AppRoutes.SETTINGS) { entry ->
                     SecondaryNavScene(entry.id, backStackEntry === entry) {
+                    val xiaoshiziUser by (xiaoshiziAuth?.currentUser ?: kotlinx.coroutines.flow.flowOf(null))
+                        .collectAsStateWithLifecycle(initialValue = null)
                     SettingsScreen(
                         accountState = accountState,
                         schoolSections = pluginUi.sectionsFor(
@@ -1171,6 +1193,12 @@ fun AppNav(
                         },
                         onBack = { navController.popBackStack() },
                         onOpenAccount = { navController.navigate(AppRoutes.ACCOUNT) },
+                        xiaoshiziUser = xiaoshiziUser,
+                        onOpenXiaoshiziAccount = if (pluginUi.page(XIAOSHIZI_AUTH_ROUTE) != null) {
+                            { pageHost.open(XIAOSHIZI_AUTH_ROUTE) }
+                        } else {
+                            null
+                        },
                         onOpenAppearance = { navController.navigate(AppRoutes.APPEARANCE) },
                         onOpenWidgets = { navController.navigate(AppRoutes.WIDGETS) },
                         onOpenOfficialWeb = { navController.navigate(AppRoutes.OFFICIAL_WEB) },

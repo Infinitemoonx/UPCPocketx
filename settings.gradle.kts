@@ -58,6 +58,7 @@ include(
     ":core:plugin-runtime",
     ":core:plugin-ui",
     ":core:upc-auth",
+    ":core:xiaoshizi-auth",
     ":feature:card",
     ":feature:power",
     ":feature:classroom",
@@ -76,4 +77,5 @@ include(
     ":feature:weizhen",
     ":feature:learning-platforms",
     ":feature:lostfound",
+    ":feature:foodreview",
 )

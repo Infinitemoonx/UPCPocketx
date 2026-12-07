@@ -18,6 +18,7 @@ dependencies {
     implementation(project(":core:designsystem"))
     implementation(project(":core:plugin-api"))
     implementation(project(":core:plugin-ui"))
+    implementation(project(":core:xiaoshizi-auth"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)

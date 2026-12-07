@@ -40,7 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.ContactPhone
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -73,8 +73,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.upcpocket.app.designsystem.usesLodyGlass
 import com.upcpocket.app.lostfound.LostFoundCampus
-import com.upcpocket.app.lostfound.LostFoundContact
-import com.upcpocket.app.lostfound.LostFoundContactType
 import com.upcpocket.app.lostfound.LostFoundService
 import com.upcpocket.app.lostfound.LostFoundStore
 import com.upcpocket.app.lostfound.LostFoundType
@@ -84,6 +82,7 @@ import com.upcpocket.app.ui.components.CampusFilterChip
 import com.upcpocket.app.ui.components.CampusIconButton
 import com.upcpocket.app.ui.components.CampusSegmentedTabs
 import com.upcpocket.app.ui.components.CampusTopAppBar
+import com.upcpocket.app.ui.components.EmptyStateCard
 import com.upcpocket.app.ui.components.GlassCard
 import com.upcpocket.app.ui.components.GlassOutlinedTextField
 import com.upcpocket.app.ui.components.LocalAdaptiveLayoutInfo
@@ -98,7 +97,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * 失物招领图文发布页：支持多图选择、物品信息与独立的联系方式录入区域。
+ * 失物招领图文发布页：支持多图选择与物品信息录入。
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -106,8 +105,9 @@ fun LostFoundComposeScreen(
     store: LostFoundStore,
     defaultCampus: suspend () -> LostFoundCampus,
     onBack: () -> Unit,
+    onOpenAuth: () -> Unit = {},
 ) {
-    val lastNickname by store.lastAuthorNickname.collectAsStateWithLifecycle()
+    val currentUser by store.currentUser.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     var type by rememberSaveable { mutableStateOf(LostFoundType.LOST) }
@@ -123,10 +123,6 @@ fun LostFoundComposeScreen(
     var title by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
     var location by rememberSaveable { mutableStateOf("") }
-    var nickname by rememberSaveable(lastNickname) { mutableStateOf(lastNickname) }
-    var contactType by rememberSaveable { mutableStateOf(LostFoundContactType.WECHAT) }
-    var contactValue by rememberSaveable { mutableStateOf("") }
-    var contactNote by rememberSaveable { mutableStateOf("") }
 
     val selectedUris = remember { mutableStateListOf<Uri>() }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -163,12 +159,12 @@ fun LostFoundComposeScreen(
 
     fun submit() {
         if (isSubmitting) return
-        if (title.isBlank()) {
-            errorMessage = "请填写标题"
+        if (currentUser == null) {
+            errorMessage = "请先登录后再发布"
             return
         }
-        if (contactValue.isBlank()) {
-            errorMessage = "请填写联系方式，方便同学联系你"
+        if (title.isBlank()) {
+            errorMessage = "请填写标题"
             return
         }
         errorMessage = null
@@ -181,12 +177,6 @@ fun LostFoundComposeScreen(
                     description = description,
                     campus = campus,
                     location = location,
-                    authorNickname = nickname,
-                    contact = LostFoundContact(
-                        type = contactType,
-                        value = contactValue,
-                        note = contactNote,
-                    ),
                 ),
                 imageUris = selectedUris.toList(),
             )
@@ -226,7 +216,7 @@ fun LostFoundComposeScreen(
                     actions = {
                         CampusButton(
                             onClick = ::submit,
-                            enabled = !isSubmitting,
+                            enabled = !isSubmitting && currentUser != null,
                             shape = CircleShape,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
                             modifier = Modifier
@@ -263,6 +253,44 @@ fun LostFoundComposeScreen(
                         .padding(horizontal = adaptive.horizontalPadding, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (currentUser == null) {
+                        EmptyStateCard(
+                            title = "登录后即可发布图文",
+                            subtitle = "登录或注册小石子账号后，即可发布和管理自己的失物招领",
+                            icon = Icons.Outlined.PersonOutline,
+                            actionLabel = "去登录 / 注册",
+                            onAction = onOpenAuth,
+                            modifier = Modifier.testTag("lostfound_compose_login_required"),
+                        )
+                        return@Column
+                    }
+
+                    currentUser?.let { activeUser ->
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AuthorInitialAvatar(nickname = activeUser.nickname, size = 32.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = activeUser.nickname,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "@${activeUser.username}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (!errorMessage.isNullOrBlank()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -382,75 +410,6 @@ fun LostFoundComposeScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-
-                    GlassOutlinedTextField(
-                        value = nickname,
-                        onValueChange = { if (it.length <= 20) nickname = it },
-                        label = { Text("发布人昵称") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    // 独立联系方式录入卡片
-                    GlassCard(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                                shape = MaterialTheme.shapes.large,
-                            ),
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ContactPhone,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(
-                                    text = "联系方式（推文内独立展示）",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                LostFoundContactType.entries.forEach { ct ->
-                                    CampusFilterChip(
-                                        selected = contactType == ct,
-                                        onClick = { contactType = ct },
-                                        label = { Text(ct.label) },
-                                    )
-                                }
-                            }
-                            GlassOutlinedTextField(
-                                value = contactValue,
-                                onValueChange = { if (it.length <= 60) contactValue = it },
-                                label = { Text("${contactType.label}（必填：${contactType.placeholder}）") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().testTag("lostfound_contact_input"),
-                            )
-                            GlassOutlinedTextField(
-                                value = contactNote,
-                                onValueChange = { if (it.length <= 60) contactNote = it },
-                                label = { Text("联系备注（选填，如：请备注校园卡失主）") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
 
                     Spacer(Modifier.height(20.dp))
                 }

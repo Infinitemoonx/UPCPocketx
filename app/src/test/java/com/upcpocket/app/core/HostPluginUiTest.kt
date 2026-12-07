@@ -257,8 +257,11 @@ class HostPluginUiTest {
                 "curriculum.home",
                 "weizhen.todo",
                 "learning.assignments",
+                "xiaoshizi.auth",
                 "lostfound.compose",
                 "lostfound.detail",
+                "foodreview.detail",
+                "foodreview.compose",
             ),
             AppGraph.ui.pages.map { it.routeId.value }.toSet(),
         )
@@ -267,18 +270,28 @@ class HostPluginUiTest {
                 it.pluginId.value in setOf(
                     "card", "power", "classroom", "library", "focus", "timetable", "grades", "todo",
                     "shiguang", "serviceportal", "campusmap", "directory", "floorplan", "jwxt",
-                    "curriculum", "weizhen", "learning", "lostfound",
+                    "curriculum", "weizhen", "learning", "xiaoshizi.auth", "lostfound", "foodreview",
                 )
             },
         )
     }
 
     @Test
-    fun `lostfound plugin is active with store capability and compose detail pages`() {
+    fun `xiaoshizi auth lostfound and foodreview plugins are active with capabilities and pages`() {
+        assertNotNull(AppGraph.xiaoshiziAuthOrNull)
+        assertNotNull(AppGraph.ui.page(com.upcpocket.app.xiaoshizi.auth.XIAOSHIZI_AUTH_ROUTE))
         val store = AppGraph.lostFoundStoreOrNull
         assertNotNull(store)
         assertNotNull(AppGraph.ui.page(com.upcpocket.app.lostfound.LOST_FOUND_COMPOSE_ROUTE))
         assertNotNull(AppGraph.ui.page(com.upcpocket.app.lostfound.LOST_FOUND_DETAIL_ROUTE))
+    }
+
+    @Test
+    fun `foodreview plugin is active with store capability and detail compose pages`() {
+        val store = AppGraph.foodReviewStoreOrNull
+        assertNotNull(store)
+        assertNotNull(AppGraph.ui.page(com.upcpocket.app.foodreview.FOOD_REVIEW_DETAIL_ROUTE))
+        assertNotNull(AppGraph.ui.page(com.upcpocket.app.foodreview.FOOD_REVIEW_COMPOSE_ROUTE))
     }
 
     @Test

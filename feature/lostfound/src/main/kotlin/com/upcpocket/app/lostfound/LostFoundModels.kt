@@ -13,13 +13,6 @@ enum class LostFoundCampus(val label: String) {
     GUZHENKOU("古镇口"),
 }
 
-enum class LostFoundContactType(val label: String, val placeholder: String) {
-    WECHAT("微信", "微信号或扫码备注"),
-    QQ("QQ", "QQ 号"),
-    PHONE("手机号", "11 位手机号码"),
-    OTHER("其他", "邮箱、宿舍楼或领取处"),
-}
-
 enum class LostFoundStatus(val label: String) {
     OPEN("进行中"),
     RESOLVED("已找到"),
@@ -41,12 +34,6 @@ data class LostFoundImage(
         }
 }
 
-data class LostFoundContact(
-    val type: LostFoundContactType,
-    val value: String,
-    val note: String = "",
-)
-
 data class LostFoundPost(
     val id: String,
     val type: LostFoundType,
@@ -54,9 +41,9 @@ data class LostFoundPost(
     val description: String,
     val campus: LostFoundCampus,
     val location: String,
+    val authorUserId: String? = null,
     val authorNickname: String,
     val images: List<LostFoundImage>,
-    val contact: LostFoundContact,
     val status: LostFoundStatus,
     val likeCount: Int,
     val isLiked: Boolean,
@@ -69,8 +56,6 @@ data class NewLostFoundPostInput(
     val description: String,
     val campus: LostFoundCampus,
     val location: String,
-    val authorNickname: String,
-    val contact: LostFoundContact,
 )
 
 data class LostFoundDraftImage(

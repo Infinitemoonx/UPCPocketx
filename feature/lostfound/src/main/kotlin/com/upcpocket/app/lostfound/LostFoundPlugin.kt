@@ -12,6 +12,9 @@ import com.upcpocket.app.plugin.ui.PluginPage
 import com.upcpocket.app.plugin.ui.PluginRouteId
 import com.upcpocket.app.plugin.ui.PluginUiContributor
 import com.upcpocket.app.plugin.ui.PluginUiRegistry
+import com.upcpocket.app.xiaoshizi.auth.InMemoryXiaoshiziAuthRepository
+import com.upcpocket.app.xiaoshizi.auth.XIAOSHIZI_AUTH_ROUTE
+import com.upcpocket.app.xiaoshizi.auth.XiaoshiziAuthRepository
 
 /** 失物招领插件公开能力的稳定键。 */
 object LostFoundCapabilities {
@@ -23,18 +26,23 @@ val LOST_FOUND_COMPOSE_ROUTE: PluginRouteId = PluginRouteId.parse("lostfound.com
 val LOST_FOUND_DETAIL_ROUTE: PluginRouteId = PluginRouteId.parse("lostfound.detail")
 
 /**
- * 小石子失物招领插件：提供本机图文推文存储、瀑布流内容组件与发布/详情二级页。
+ * 小石子失物招领插件：提供图文推文仓库、瀑布流内容组件与发布/详情二级页。
  *
- * 严格不包含评论功能；数据独立于学校账号，换号/删号不清除。
+ * 严格不包含评论功能；登录注册由全局 `core:xiaoshizi-auth` 承接。
  */
 class LostFoundPlugin(
     context: Context,
+    authRepository: XiaoshiziAuthRepository = InMemoryXiaoshiziAuthRepository(),
     private val defaultCampus: suspend () -> LostFoundCampus = { LostFoundCampus.TANGDAOWAN },
+    repository: LostFoundRepository = LocalLostFoundRepository(context.applicationContext),
 ) : Plugin, PluginUiContributor {
 
     override val descriptor: PluginDescriptor = DESCRIPTOR
 
-    val service: LostFoundService = LostFoundService(context.applicationContext)
+    val service: LostFoundService = LostFoundService(
+        repository = repository,
+        authRepository = authRepository,
+    )
 
     override fun capabilities(): List<PluginCapability> = listOf(
         PluginCapability(LostFoundCapabilities.store, service),
@@ -49,6 +57,7 @@ class LostFoundPlugin(
                     store = service,
                     defaultCampus = defaultCampus,
                     onBack = host::back,
+                    onOpenAuth = { host.open(XIAOSHIZI_AUTH_ROUTE) },
                 )
             },
         )
