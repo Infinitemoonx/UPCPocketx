@@ -42,13 +42,10 @@ import com.upcpocket.app.grades.GradesFiles
 import com.upcpocket.app.grades.GradesPlugin
 import com.upcpocket.app.jwxt.JwxtCapabilities
 import com.upcpocket.app.jwxt.JwxtPlugin
-<<<<<<< HEAD
 import com.upcpocket.app.learning.LearningAssignmentsPlugin
-=======
 import com.upcpocket.app.lostfound.LostFoundCapabilities
 import com.upcpocket.app.lostfound.LostFoundPlugin
 import com.upcpocket.app.lostfound.LostFoundStore
->>>>>>> bfd0bb9e (feat(services): add Xiaoshizi tab and Lost & Found waterfall feed)
 import com.upcpocket.app.data.library.LibraryUser
 import com.upcpocket.app.data.prefs.SchoolSessionStore
 import com.upcpocket.app.library.ChaoxingAccountAuthResult
